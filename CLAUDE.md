@@ -1,0 +1,1 @@
+This project follows PLAN.md. Read it before any work. Obey section 3 at all times: one phase at a time, stop at checkpoints, never write eval/scenarios.json or eval/human_ratings.csv, never invent data or metrics, check current docs for changing APIs, and follow the Nominatim usage policy in all generated code.

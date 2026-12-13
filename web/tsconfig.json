@@ -1,0 +1,5 @@
+{
+  // Solution file: browser code and build-tool config need different settings.
+  "files": [],
+  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }]
+}

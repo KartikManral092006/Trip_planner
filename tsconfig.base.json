@@ -1,0 +1,19 @@
+{
+  // Shared compiler settings for every workspace. Each workspace adds its own
+  // target, module system and type definitions on top of these.
+  "compilerOptions": {
+    "strict": true,
+    // Indexing an array or record may return undefined; make the compiler say so.
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    // Only syntax that can be erased (no enums, namespaces, parameter properties),
+    // so Node can run .ts files directly by stripping types.
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "skipLibCheck": true
+  }
+}

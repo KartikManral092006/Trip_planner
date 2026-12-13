@@ -1,0 +1,7 @@
+dist/
+coverage/
+package-lock.json
+server/scripts/spike/cache/
+# The human's documents: keep their formatting exactly as written.
+PLAN.md
+CLAUDE.md

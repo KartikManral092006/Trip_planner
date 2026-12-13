@@ -1,0 +1,17 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Secrets: never commit. .env.example is the committed template.
+.env
+.env.*
+!.env.example
+
+# Raw responses saved by the Phase 0 data spike (summarised in docs/DATA_SPIKE.md)
+server/scripts/spike/cache/
+
+# OS and editor noise
+.DS_Store
+*.log

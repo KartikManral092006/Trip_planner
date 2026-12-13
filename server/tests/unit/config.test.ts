@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { buildUserAgent, ConfigError, loadConfig } from '../../src/config.ts';
+
+const validEnv = {
+  DATABASE_URL: 'postgresql://tripwise:tripwise_dev@localhost:5433/tripwise',
+  APP_NAME: 'Tripwise',
+  CONTACT_EMAIL: 'dev@example.com',
+};
+
+describe('loadConfig', () => {
+  it('parses a minimal valid environment and applies defaults', () => {
+    const config = loadConfig(validEnv);
+
+    expect(config.NODE_ENV).toBe('development');
+    expect(config.PORT).toBe(3000);
+    expect(config.ORS_API_KEY).toBeUndefined();
+  });
+
+  it('coerces PORT from a string', () => {
+    expect(loadConfig({ ...validEnv, PORT: '8080' }).PORT).toBe(8080);
+  });
+
+  it('treats an empty optional key as unset', () => {
+    expect(loadConfig({ ...validEnv, GROQ_API_KEY: '' }).GROQ_API_KEY).toBeUndefined();
+  });
+
+  it.each(['DATABASE_URL', 'APP_NAME', 'CONTACT_EMAIL'] as const)(
+    'fails with the variable name when %s is missing',
+    (key) => {
+      const env: Record<string, string | undefined> = { ...validEnv };
+      delete env[key];
+
+      expect(() => loadConfig(env)).toThrow(ConfigError);
+      expect(() => loadConfig(env)).toThrow(key);
+    },
+  );
+
+  it.each([
+    ['CONTACT_EMAIL', 'not-an-email'],
+    ['DATABASE_URL', 'mysql://user:pass@localhost/db'],
+    ['PORT', '70000'],
+    ['NODE_ENV', 'staging'],
+  ])('rejects an invalid %s', (key, value) => {
+    expect(() => loadConfig({ ...validEnv, [key]: value })).toThrow(ConfigError);
+  });
+
+  it('never echoes received values in the error message', () => {
+    const secret = 'super-secret-password';
+    const env = { ...validEnv, DATABASE_URL: `mysql://admin:${secret}@db.example.com/prod` };
+
+    expect(() => loadConfig(env)).toThrow(ConfigError);
+    try {
+      loadConfig(env);
+    } catch (error) {
+      expect(String(error)).not.toContain(secret);
+    }
+  });
+});
+
+describe('buildUserAgent', () => {
+  it('identifies the app, its version and a contact address', () => {
+    expect(buildUserAgent(validEnv, '0.1.0')).toBe('Tripwise/0.1.0 (dev@example.com)');
+  });
+});

@@ -1,0 +1,17 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    // TypeScript 6 no longer loads every @types package automatically; list what we use.
+    "types": ["node"],
+    // Import local files with their real .ts extension. Node's type stripping needs this,
+    // and tsc rewrites the extension to .js if we ever compile to dist/.
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "noEmit": true
+  },
+  "include": ["src", "tests", "scripts", "vitest.config.ts"]
+}

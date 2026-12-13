@@ -1,0 +1,26 @@
+# Local development database only. Production uses managed Postgres (Phase 8).
+services:
+  db:
+    # Postgres 18 matches Neon's default major version for new projects (see docs/DECISIONS.md).
+    image: postgres:18
+    environment:
+      # Local-only credentials. Never reuse them anywhere else.
+      POSTGRES_USER: tripwise
+      POSTGRES_PASSWORD: tripwise_dev
+      POSTGRES_DB: tripwise
+    ports:
+      # Bound to localhost so the database is not reachable from the network.
+      # Host port 5433 because 5432 is often taken by another local Postgres.
+      - '127.0.0.1:5433:5432'
+    volumes:
+      # From Postgres 18 the official image keeps data under /var/lib/postgresql/<major>/,
+      # so the volume is mounted one level up from the older /var/lib/postgresql/data.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U tripwise -d tripwise']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
