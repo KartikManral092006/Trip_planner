@@ -1,0 +1,27 @@
+/*
+ * Every error the API returns has the shape { error: { code, message, details? } }.
+ * Services throw AppError; the error handler turns it into that response.
+ */
+
+export class AppError extends Error {
+  override name = 'AppError';
+  readonly status: number;
+  readonly code: string;
+  readonly details: unknown;
+
+  constructor(status: number, code: string, message: string, details?: unknown) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export const unauthenticated = () => new AppError(401, 'UNAUTHENTICATED', 'Sign in required.');
+
+export const forbidden = (message = 'You do not have permission to do this.') =>
+  new AppError(403, 'FORBIDDEN', message);
+
+// Non-members get the same answer as for a trip that does not exist, so the API
+// never reveals which trip IDs are real.
+export const tripNotFound = () => new AppError(404, 'TRIP_NOT_FOUND', 'Trip not found.');

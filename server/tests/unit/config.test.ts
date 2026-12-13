@@ -5,6 +5,7 @@ const validEnv = {
   DATABASE_URL: 'postgresql://tripwise:tripwise_dev@localhost:5433/tripwise',
   APP_NAME: 'Tripwise',
   CONTACT_EMAIL: 'dev@example.com',
+  JWT_SECRET: 'a-test-secret-that-is-at-least-32-chars',
 };
 
 describe('loadConfig', () => {
@@ -14,6 +15,14 @@ describe('loadConfig', () => {
     expect(config.NODE_ENV).toBe('development');
     expect(config.PORT).toBe(3000);
     expect(config.ORS_API_KEY).toBeUndefined();
+    expect(config.APP_ORIGIN).toBe('http://localhost:5173');
+    expect(config.TRUST_PROXY).toBe(0);
+  });
+
+  it('reduces APP_ORIGIN to an origin', () => {
+    expect(
+      loadConfig({ ...validEnv, APP_ORIGIN: 'https://tripwise.example/app/' }).APP_ORIGIN,
+    ).toBe('https://tripwise.example');
   });
 
   it('coerces PORT from a string', () => {
@@ -24,7 +33,7 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...validEnv, GROQ_API_KEY: '' }).GROQ_API_KEY).toBeUndefined();
   });
 
-  it.each(['DATABASE_URL', 'APP_NAME', 'CONTACT_EMAIL'] as const)(
+  it.each(['DATABASE_URL', 'APP_NAME', 'CONTACT_EMAIL', 'JWT_SECRET'] as const)(
     'fails with the variable name when %s is missing',
     (key) => {
       const env: Record<string, string | undefined> = { ...validEnv };
@@ -40,6 +49,9 @@ describe('loadConfig', () => {
     ['DATABASE_URL', 'mysql://user:pass@localhost/db'],
     ['PORT', '70000'],
     ['NODE_ENV', 'staging'],
+    ['JWT_SECRET', 'too-short'],
+    ['APP_ORIGIN', 'ftp://example.com'],
+    ['TRUST_PROXY', '-1'],
   ])('rejects an invalid %s', (key, value) => {
     expect(() => loadConfig({ ...validEnv, [key]: value })).toThrow(ConfigError);
   });

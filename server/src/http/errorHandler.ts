@@ -1,0 +1,63 @@
+import type { ErrorRequestHandler, RequestHandler } from 'express';
+import type { Logger } from '../lib/logger.ts';
+import { AppError } from './errors.ts';
+
+// Errors raised by express.json() (body-parser) carry a `type` we can map.
+const BODY_PARSER_ERRORS: Record<string, AppError> = {
+  'entity.parse.failed': new AppError(400, 'INVALID_JSON', 'The request body is not valid JSON.'),
+  'entity.too.large': new AppError(413, 'PAYLOAD_TOO_LARGE', 'The request body is too large.'),
+  'encoding.unsupported': new AppError(415, 'UNSUPPORTED_ENCODING', 'Unsupported encoding.'),
+  'charset.unsupported': new AppError(415, 'UNSUPPORTED_CHARSET', 'Unsupported charset.'),
+};
+
+function bodyParserError(error: unknown): AppError | undefined {
+  if (typeof error === 'object' && error !== null && 'type' in error) {
+    const type = error.type;
+    if (typeof type === 'string') return BODY_PARSER_ERRORS[type];
+  }
+  return undefined;
+}
+
+/**
+ * The path as it may appear in logs. Invite tokens in URLs are replaced, and the query
+ * string is dropped because it can carry user text (such as a place search).
+ */
+export const redactPath = (url: string) =>
+  (url.split('?')[0] ?? '').replace(/\/invites\/[^/]+/, '/invites/:token');
+
+export const notFoundHandler: RequestHandler = (_req, _res, next) => {
+  next(new AppError(404, 'NOT_FOUND', 'Route not found.'));
+};
+
+export function errorHandler(logger: Logger): ErrorRequestHandler {
+  return (error: unknown, req, res, next) => {
+    if (res.headersSent) return next(error);
+
+    const known = error instanceof AppError ? error : bodyParserError(error);
+    if (known) {
+      res.status(known.status).json({
+        error: {
+          code: known.code,
+          message: known.message,
+          ...(known.details === undefined ? {} : { details: known.details }),
+        },
+      });
+      return;
+    }
+
+    // Unexpected: log the details server-side, return nothing internal to the client.
+    logger.error('Unhandled error', {
+      requestId: req.requestId,
+      method: req.method,
+      path: redactPath(req.originalUrl),
+      error: error instanceof Error ? { name: error.name, stack: error.stack } : String(error),
+    });
+    res.status(500).json({
+      error: {
+        code: 'INTERNAL_ERROR',
+        message: 'Something went wrong on our side.',
+        details: { requestId: req.requestId },
+      },
+    });
+  };
+}

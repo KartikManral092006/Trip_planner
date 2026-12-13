@@ -1,0 +1,104 @@
+{
+  "kyoto": [
+    {
+      "place_id": 266667977,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "osm_type": "relation",
+      "osm_id": 357794,
+      "lat": "35.0115754",
+      "lon": "135.7681441",
+      "category": "boundary",
+      "type": "administrative",
+      "place_rank": 16,
+      "importance": 0.70860091756966,
+      "addresstype": "city",
+      "name": "Kyoto",
+      "display_name": "Kyoto, Kyoto Prefecture, Japan",
+      "boundingbox": ["34.8749160", "35.3212207", "135.5590060", "135.8784420"]
+    }
+  ],
+  "jaipur": [
+    {
+      "place_id": 246456501,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "osm_type": "node",
+      "osm_id": 315734346,
+      "lat": "26.9154576",
+      "lon": "75.8189817",
+      "category": "place",
+      "type": "city",
+      "place_rank": 16,
+      "importance": 0.6109736038762036,
+      "addresstype": "city",
+      "name": "Jaipur",
+      "display_name": "Jaipur, Jaipur Municipal Corporation, Jaipur Tehsil, Jaipur, Rajasthan, 302001, India",
+      "boundingbox": ["26.7554576", "27.0754576", "75.6589817", "75.9789817"]
+    },
+    {
+      "place_id": 246516271,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "osm_type": "relation",
+      "osm_id": 1950062,
+      "lat": "26.9784335",
+      "lon": "75.7122089",
+      "category": "boundary",
+      "type": "administrative",
+      "place_rank": 10,
+      "importance": 0.48930355943699344,
+      "addresstype": "state_district",
+      "name": "Jaipur",
+      "display_name": "Jaipur, Rajasthan, India",
+      "boundingbox": ["26.4404606", "27.5184801", "74.9143445", "76.2832045"]
+    },
+    {
+      "place_id": 250153429,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "osm_type": "relation",
+      "osm_id": 10370455,
+      "lat": "23.4732498",
+      "lon": "86.1364125",
+      "category": "boundary",
+      "type": "administrative",
+      "place_rank": 12,
+      "importance": 0.41783763285244574,
+      "addresstype": "county",
+      "name": "Jaipur",
+      "display_name": "Jaipur, Purulia, West Bengal, India",
+      "boundingbox": ["23.3593950", "23.5868814", "86.0162778", "86.2475842"]
+    }
+  ],
+  "rishikesh": [
+    {
+      "place_id": 244013874,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "osm_type": "node",
+      "osm_id": 3735821429,
+      "lat": "30.1086537",
+      "lon": "78.2916193",
+      "category": "place",
+      "type": "town",
+      "place_rank": 18,
+      "importance": 0.618304946724964,
+      "addresstype": "town",
+      "name": "Rishikesh",
+      "display_name": "Rishikesh, Dehradun, Uttarakhand, 249201, India",
+      "boundingbox": ["30.0686537", "30.1486537", "78.2516193", "78.3316193"]
+    },
+    {
+      "place_id": 244116626,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "osm_type": "relation",
+      "osm_id": 9984824,
+      "lat": "30.1357413",
+      "lon": "78.1962627",
+      "category": "boundary",
+      "type": "administrative",
+      "place_rank": 12,
+      "importance": 0.24006783627069503,
+      "addresstype": "county",
+      "name": "Rishikesh",
+      "display_name": "Rishikesh, Dehradun, Uttarakhand, India",
+      "boundingbox": ["29.9621668", "30.3094283", "78.0355290", "78.3104149"]
+    }
+  ]
+}

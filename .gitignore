@@ -9,6 +9,9 @@ coverage/
 .env.*
 !.env.example
 
+# Prisma client, generated from server/prisma/schema.prisma by `prisma generate`
+server/src/generated/
+
 # Raw responses saved by the Phase 0 data spike (summarised in docs/DATA_SPIKE.md)
 server/scripts/spike/cache/
 

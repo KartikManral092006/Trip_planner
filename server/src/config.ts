@@ -20,6 +20,17 @@ const envSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   APP_NAME: z.string().trim().min(1),
   CONTACT_EMAIL: z.email(),
+  // HS256 needs a key at least as long as its 256-bit output (RFC 7518, section 3.2).
+  JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
+  // The origin browsers see the app on. State-changing requests from any other origin
+  // are refused (CSRF protection), and invite links are built from it.
+  APP_ORIGIN: z
+    .url({ protocol: /^https?$/ })
+    .default('http://localhost:5173')
+    .transform((value) => new URL(value).origin),
+  // Number of reverse proxies in front of the app (0 locally). Needed so rate limits
+  // see the client's IP address rather than the proxy's.
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   // Provider keys become required in the phase that first uses them.
   ORS_API_KEY: optionalNonEmpty,
   GROQ_API_KEY: optionalNonEmpty,

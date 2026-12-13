@@ -8,7 +8,13 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  globalIgnores(['**/dist', '**/coverage', '**/node_modules', 'server/scripts/spike/cache']),
+  globalIgnores([
+    '**/dist',
+    '**/coverage',
+    '**/node_modules',
+    'server/scripts/spike/cache',
+    'server/src/generated',
+  ]),
 
   // TypeScript everywhere: type-aware rules catch bugs plain syntax rules cannot,
   // such as un-awaited promises and unsafe use of `any`.
@@ -26,6 +32,18 @@ export default defineConfig(
   {
     files: ['server/**/*.ts'],
     languageOptions: { globals: globals.node },
+  },
+
+  // In tests, supertest types every response body as `any`. Asserting on it field by
+  // field is the point of an API test, so the "unsafe any" rules are off there only.
+  {
+    files: ['server/tests/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-unsafe-argument': 'off',
+      '@typescript-eslint/no-unsafe-assignment': 'off',
+      '@typescript-eslint/no-unsafe-call': 'off',
+      '@typescript-eslint/no-unsafe-member-access': 'off',
+    },
   },
 
   {

@@ -119,6 +119,200 @@ read; such values must be confirmed before code depends on them.
 
 ---
 
+## Phase 1
+
+### D12. Prisma 7.10.1, not the 8.0 release candidate
+
+- **Choice:** Prisma ORM 7.10.1 (PLAN.md section 4) with the `prisma-client` generator, the
+  `@prisma/adapter-pg` driver adapter, and the datasource URL in `server/prisma.config.ts`.
+- **Why:** npm's `latest` tag points at an 8.0.0 release candidate; the Prisma docs describe 7
+  as the fully supported line. A release candidate is the wrong base for a project that must
+  keep working through Phase 8.
+- **Details:** the client is generated into `server/src/generated/` and gitignored (CI runs
+  `prisma generate`). It uses `.ts` import extensions and plain `const` objects for enums, so
+  Node can run it without a build step (D14). The CLI does not read `.env` itself;
+  `prisma.config.ts` loads the root `.env`, and variables already set in the environment win.
+- **Install scripts denied** (`allowScripts` in the root `package.json`): `prisma`
+  (environment check) and `@prisma/engines` (downloads engine binaries). With the driver
+  adapter neither is needed: generate, migrate and every test run without them.
+- **Revisit when:** Prisma 8 is stable.
+
+### D13. `effect` overridden to 3.22.6
+
+- **Why:** `npm audit` reported a high-severity ReDoS (GHSA-7589-6fvf-x4pw) in `effect`
+  3.20.0, which `@prisma/config` 7.10.1 pins. `overrides` in the root `package.json` forces the
+  fixed 3.22.6; `npm audit` then reports 0 vulnerabilities.
+- **Trade-off:** Prisma was not tested by its authors against 3.22.6. Generate, migrate and the
+  full test suite pass with it.
+- **Revisit when:** Prisma ships a version that depends on a fixed `effect`; then remove the
+  override.
+
+### D14. The server runs TypeScript directly
+
+- **Choice:** `node src/index.ts` (Node's built-in type stripping) for `dev` and `start`, with
+  `--env-file-if-exists=../.env`. No compile step for the server.
+- **Trade-off:** only erasable syntax is allowed (`erasableSyntaxOnly`): no `enum`,
+  `namespace` or constructor parameter properties. In exchange there is no build output to keep
+  in sync and stack traces point at the real source lines.
+
+### D15. Password hashing: Node's built-in Argon2id
+
+- **Choice:** `crypto.argon2` (added in Node 24.7.0), Argon2id with the OWASP minimum
+  parameters: 19 MiB memory, 2 passes, parallelism 1. Measured at about 28 ms per hash on the
+  development machine. Stored as a PHC string, so parameters can be raised later; passwords are
+  NFC-normalised first and compared in constant time.
+- **Alternatives:** the `argon2` npm package (a native add-on with an install script); bcrypt
+  (ignores input past 72 bytes).
+- **Sources:** Node.js `crypto` docs; OWASP Password Storage Cheat Sheet; read 2026-12-13.
+
+### D16. Password rules from NIST SP 800-63B-4
+
+- **Choice:** at least 15 characters (password-only sign-in), at most 128, counted as Unicode
+  code points after NFC; no composition rules; rejects the email, its local part, the display
+  name, passwords built from "tripwise", and one repeated character.
+- **Known gap:** NIST also asks for a check against breached passwords. That needs a large
+  offline list or an external service (which would need its own client module and usage
+  rules), so it is left out of v1.
+- **Login timing:** an unknown email is still checked against a dummy hash, so it takes about
+  as long as a wrong password, and both get the same 401 answer.
+- **Source:** NIST SP 800-63B-4, section 3.1.1; read 2026-12-13.
+
+### D17. Sessions: signed JWT in an httpOnly cookie
+
+- **Choice:** HS256 JWT (library `jose`, algorithm pinned on verify), 7-day lifetime, in a
+  cookie that is `httpOnly`, `SameSite=Lax`, `Path=/`, and in production `Secure` with the
+  `__Host-` name prefix. Every request reloads the user, so a deleted account loses access
+  at once.
+- **Alternative:** a session table in Postgres, which can be revoked server-side.
+- **Trade-off:** a JWT cannot be revoked before it expires. Logging out deletes the browser's
+  cookie only; a copied token stays valid for up to 7 days. Acceptable for a portfolio
+  project; a session table is the fix if that changes.
+
+### D18. CSRF: custom header plus Fetch Metadata
+
+- **Method (PLAN.md section 11 asks for it to be recorded):** every POST, PUT, PATCH and DELETE
+  must send `X-Tripwise-CSRF: 1`. A page on another site cannot add a custom header to a
+  cross-origin request without a CORS preflight, and the server approves none. As defence in
+  depth, requests with `Sec-Fetch-Site` other than `same-origin`/`none`, or an `Origin` other
+  than `APP_ORIGIN`, are refused. The session cookie is `SameSite=Lax`.
+- **Alternatives:** a synchronizer token (needs server state and a token endpoint);
+  double-submit cookie.
+- **Trade-off:** the protection depends on never enabling CORS for other origins. If that ever
+  changes, this must be revisited.
+- **Source:** OWASP Cross-Site Request Forgery Prevention Cheat Sheet; read 2026-12-13.
+
+### D19. Non-members get 404, members without the role get 403
+
+- PLAN.md rule 15 allows 403 or 404. A non-member gets the same `404 TRIP_NOT_FOUND` as for a
+  trip that does not exist, so trip IDs cannot be probed. A member already knows the trip
+  exists, so a 403 tells them nothing new and explains the refusal.
+
+### D20. What each role can do in Phase 1
+
+PLAN.md section 11 lists what editors and viewers can do; anything not listed is owner-only.
+
+| Action                                               | Owner              | Editor | Viewer |
+| ---------------------------------------------------- | ------------------ | ------ | ------ |
+| Read trip, members, category budgets                 | yes                | yes    | yes    |
+| Edit own budget, interests, pace; leave the trip     | yes (cannot leave) | yes    | yes    |
+| Edit trip title, dates, currency; delete trip        | yes                | no     | no     |
+| Create invites; set category budgets; remove members | yes                | no     | no     |
+
+- The owner cannot leave (409 `OWNER_CANNOT_LEAVE`); they delete the trip instead. A
+  "transfer ownership" action is not in PLAN.md and was not built.
+- The destination cannot be changed after creation, because everything planned later depends
+  on its coordinates.
+
+### D21. Invite links
+
+- **Token:** 32 random bytes (256 bits), base64url. Returned once, with `Cache-Control:
+no-store`. Only its SHA-256 hash is stored; a fast hash is enough because the token is random
+  and far too long to guess.
+- **Limits:** role `editor` or `viewer` (never owner); default 7 days and 10 uses; maximum 30
+  days and 50 uses.
+- **Claiming a use** is one conditional `UPDATE ... WHERE uses < max_uses AND expires_at > now()
+RETURNING`. Postgres locks the row, so two people racing for the last use cannot both get in.
+  Someone already in the trip succeeds without spending a use or changing their role.
+- **Preview** (no sign-in) shows the trip title, destination, dates, role and the inviter's
+  display name. Anyone holding the link sees these; IDs and emails are not shown.
+- **Errors:** 404 unknown, 410 `INVITE_EXPIRED`, 410 `INVITE_USED_UP`.
+- Invite tokens are replaced by `:token` in logs.
+
+### D22. Account deletion hands trips over (decided by the human)
+
+- Trips the leaving user owns pass to the longest-standing editor, else the longest-standing
+  viewer (ties broken by user ID). A trip with no other members is deleted. Everything runs in
+  one transaction. The user's memberships and the invites they created are deleted with them.
+- Requires the current password.
+
+### D23. Interests are a fixed list (decided by the human)
+
+- `history`, `museums_art`, `food`, `nature`, `spiritual`, `shopping`, `nightlife`,
+  `adventure`, `relaxation`, `architecture`.
+- A fixed list keeps free text out of a field the agent will read, and each value can map to
+  OSM categories in Phase 2.
+
+### D24. Phase 1 geocoding uses recorded data (decided by the human)
+
+- `PlaceProvider` is an interface. Until the live Nominatim client arrives in Phase 2, the app
+  answers from real Nominatim responses recorded during the data spike
+  (`server/src/providers/recorded/`), so **only Jaipur, Rishikesh and Kyoto can be used as
+  destinations**. Nothing calls Nominatim in Phase 1.
+- Several matches → `409 DESTINATION_AMBIGUOUS` with the candidates; the client repeats the
+  request with `destinationRef` (such as `nominatim:N315734346`), which must be one of them.
+
+### D25. Data rules enforced in the database too
+
+- `CHECK` constraints written by hand into the first migration: lowercase email, end date on or
+  after start date, three-letter uppercase currency, non-negative money, `uses <= max_uses`,
+  `max_uses > 0`, interests not null. Prisma cannot express `CHECK`; it also does not report
+  them as drift (checked with an empty `migrate dev` run).
+- Money is `DECIMAL(12,2)` in the database and a decimal string (`"1500.50"`) in the API, never
+  a JSON number. Trip dates are `DATE`, at most 30 days. IDs are UUIDv7. Currency must be an
+  ISO 4217 code known to the runtime (`Intl.supportedValuesOf('currency')`).
+
+### D26. API tests use a real Postgres test database
+
+- **Choice:** a separate database whose name must end in `_test`, created and migrated by
+  `server/tests/setup/globalSetup.ts`, emptied before each test. Test files run one at a time.
+- **Alternatives:** mocking Prisma (would not test constraints or the invite race); an
+  in-memory Postgres imitation; a container per run (slower).
+- **Trade-off:** `npm test` needs Postgres running (`docker compose up -d` locally; a service
+  container in CI), even for unit tests.
+
+### D27. Rate limits and logging
+
+- **Rate limits** (`express-rate-limit`, per IP, in memory): 300 requests per 15 minutes for
+  the API in general; 10 per 15 minutes for login and register. `/api/health` is mounted before
+  the limiter. `TRUST_PROXY` must be set when hosted behind a proxy, or every client would
+  share the proxy's IP address.
+- **Logs:** one JSON line per request with request ID, method, path (query string dropped,
+  invite tokens redacted), status and duration. Bodies, cookies and passwords are never logged.
+
+### D28. Runtime check before the server loads
+
+- **Problem:** on Node 22 the server died at startup with a `SyntaxError` ("does not provide
+  an export named 'argon2'"), and under Vitest 128 tests failed with
+  `argon2 is not a function`. Neither message says "wrong Node version".
+- **Choice:** `src/index.ts` is a bootstrap with no static import of the app. It calls
+  `runtimeProblem(currentRuntime())` from `src/runtime.ts` and, only if that passes,
+  dynamically imports `src/main.ts` (the former `index.ts`). Otherwise it prints the reason
+  and exits with code 1. The test global setup runs the same check, so the test run fails
+  once with the reason.
+- **Why a bootstrap:** Node links all static imports before running any code, so a check
+  inside a file that statically imports the app never gets to run.
+- **Checks the feature, not the version:** `typeof crypto.argon2 === 'function'`. The
+  function is what the code needs; the message still names the minimum version (24.7.0) and
+  the running one.
+- **Alternatives:** `node --import ./src/runtime.ts` (a preload flag that every start command,
+  including the hosting one, would have to remember); `engine-strict` in `.npmrc` (checks only
+  at `npm install`, not at startup); a check on `process.versions.node` against `26.x` (would
+  refuse Node 24.7 and 25, which work).
+- **Verified:** on Node 22.23.1 the server exits with code 1 and the message; on Node 26.15.0
+  it starts, serves `/api/health`, and `--watch` still restarts when `main.ts` changes.
+
+---
+
 ## Provider rules applied
 
 All three services' documentation was read on 2026-12-13.
@@ -205,6 +399,8 @@ Sources: https://open-meteo.com/en/terms, `/en/pricing`, `/en/docs`, `/en/licenc
 
 ## Open items for the human
 
-- openrouteservice free-plan quotas and terms (P2): read them at https://account.heigit.org.
-- Three test destinations and your experience level (PLAN.md section 2).
+- openrouteservice free-plan quotas and terms (P2): read them at https://account.heigit.org,
+  and add `ORS_API_KEY` to `.env` so the spike can test routing.
+- Your experience level (PLAN.md section 2).
 - An empty GitHub repository, so CI can run.
+- Breached-password checking (D16) and revocable sessions (D17) are deliberate v1 gaps.

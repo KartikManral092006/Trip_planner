@@ -1,0 +1,137 @@
+// Tripwise database schema. Phase 1 tables only; later phases add theirs in new migrations.
+// Database names are snake_case (@map / @@map); TypeScript names are camelCase.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  // Generated imports end in .ts, so Node can run the client directly by stripping types.
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum MemberRole {
+  owner
+  editor
+  viewer
+
+  @@map("member_role")
+}
+
+enum Pace {
+  relaxed
+  normal
+  packed
+
+  @@map("pace")
+}
+
+enum TripStatus {
+  draft
+  planning
+  finalized
+
+  @@map("trip_status")
+}
+
+enum BudgetCategory {
+  stay
+  food
+  local_transport
+  other
+
+  @@map("budget_category")
+}
+
+model User {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  // Always stored trimmed and lowercased by the auth service.
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  displayName  String   @map("display_name")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  ownedTrips     Trip[]       @relation("TripOwner")
+  memberships    TripMember[]
+  invitesCreated Invite[]
+
+  @@map("users")
+}
+
+model Trip {
+  id              String     @id @default(uuid(7)) @db.Uuid
+  // Restrict: account deletion must hand the trip over or delete it first (see auth service).
+  ownerId         String     @map("owner_id") @db.Uuid
+  owner           User       @relation("TripOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  title           String
+  destinationName String     @map("destination_name")
+  // Which geocoding result the owner picked, e.g. "nominatim:R7461029".
+  destinationRef  String     @map("destination_ref")
+  destLat         Float      @map("dest_lat")
+  destLon         Float      @map("dest_lon")
+  destBboxSouth   Float      @map("dest_bbox_south")
+  destBboxWest    Float      @map("dest_bbox_west")
+  destBboxNorth   Float      @map("dest_bbox_north")
+  destBboxEast    Float      @map("dest_bbox_east")
+  startDate       DateTime   @map("start_date") @db.Date
+  endDate         DateTime   @map("end_date") @db.Date
+  currency        String     @default("INR") @db.Char(3)
+  status          TripStatus @default(draft)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  members         TripMember[]
+  invites         Invite[]
+  categoryBudgets CategoryBudget[]
+
+  @@index([ownerId])
+  @@map("trips")
+}
+
+model TripMember {
+  tripId          String   @map("trip_id") @db.Uuid
+  trip            Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  userId          String   @map("user_id") @db.Uuid
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role            MemberRole
+  // Money is decimal, never float.
+  budgetPerPerson Decimal? @map("budget_per_person") @db.Decimal(12, 2)
+  // Values come from a fixed list validated in code (src/domain/interests.ts).
+  interests       String[] @default([])
+  pace            Pace     @default(normal)
+  joinedAt        DateTime @default(now()) @map("joined_at") @db.Timestamptz(3)
+
+  @@id([tripId, userId])
+  @@index([userId])
+  @@map("trip_members")
+}
+
+model Invite {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  tripId      String     @map("trip_id") @db.Uuid
+  trip        Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  // SHA-256 of the token, hex. The token itself is shown once and never stored.
+  tokenHash   String     @unique @map("token_hash") @db.Char(64)
+  role        MemberRole
+  expiresAt   DateTime   @map("expires_at") @db.Timestamptz(3)
+  maxUses     Int        @map("max_uses")
+  uses        Int        @default(0)
+  createdById String     @map("created_by") @db.Uuid
+  createdBy   User       @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([tripId])
+  @@map("invites")
+}
+
+model CategoryBudget {
+  tripId                String         @map("trip_id") @db.Uuid
+  trip                  Trip           @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  category              BudgetCategory
+  amountPerPersonPerDay Decimal        @map("amount_per_person_per_day") @db.Decimal(12, 2)
+
+  @@id([tripId, category])
+  @@map("category_budgets")
+}

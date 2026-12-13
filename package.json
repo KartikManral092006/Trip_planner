@@ -27,5 +27,12 @@
     "prettier": "3.10.2",
     "typescript": "6.0.3",
     "typescript-eslint": "8.75.0"
+  },
+  "overrides": {
+    "effect": "3.22.6"
+  },
+  "allowScripts": {
+    "prisma": false,
+    "@prisma/engines": false
   }
 }

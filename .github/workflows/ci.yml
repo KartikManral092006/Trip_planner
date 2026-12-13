@@ -12,6 +12,27 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+
+    # The API tests run against a real Postgres, the same major version as
+    # docker-compose.yml. The test setup creates and migrates tripwise_test itself.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: tripwise
+          POSTGRES_PASSWORD: tripwise_ci # throwaway database inside the CI runner
+          POSTGRES_DB: tripwise_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tripwise -d tripwise_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://tripwise:tripwise_ci@localhost:5432/tripwise_test
+
     steps:
       # Actions are pinned to a commit SHA, not a movable tag, so a compromised
       # tag cannot change what runs here. The comment records the release.
@@ -25,6 +46,8 @@ jobs:
           cache: npm
 
       - run: npm ci
+      # The Prisma client is generated code (gitignored); lint and typecheck need it.
+      - run: npm run -w server db:generate
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
