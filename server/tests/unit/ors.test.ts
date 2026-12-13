@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { cacheKey, createMemoryCache } from '../../src/providers/cache.ts';
 import { createLimiter, createMemorySlotStore } from '../../src/providers/rateLimiter.ts';
-import { createOrsRouting, routeRequest } from '../../src/providers/routing.ors.ts';
+import {
+  createOrsRouting,
+  REFUSAL_PAUSE_MS,
+  routeRequest,
+} from '../../src/providers/routing.ors.ts';
 import { estimateLeg, withEstimateFallback, type RoutePoint } from '../../src/providers/routing.ts';
 import { fakeFetch, fixtureBody, jsonResponse, type Scripted } from '../helpers/fakeFetch.ts';
 import { recordingLogger } from '../helpers/logs.ts';
@@ -23,14 +27,16 @@ function setup(...script: Scripted[]) {
   const { logger, lines } = recordingLogger();
   const cache = createMemoryCache();
   const store = createMemorySlotStore();
+  const clock = { ms: 1_000_000 };
   const routing = createOrsRouting({
     http: { fetch: fake.fetch, logger, sleep: () => Promise.resolve() },
     cache,
     apiKey: API_KEY,
     userAgent: 'Tripwise/0.1.0 (contact@example.test)',
     limiter: createLimiter({ provider: 'ors', rule: { gapMs: 0 }, store, maxWaitMs: 60_000 }),
+    now: () => clock.ms,
   });
-  return { routing, fake, lines, cache, store, logger };
+  return { routing, fake, lines, cache, store, logger, clock };
 }
 
 describe('request', () => {
@@ -148,6 +154,72 @@ describe('other failures', () => {
       status: 403,
     });
     expect(fake.calls).toHaveLength(2);
+  });
+});
+
+describe('after the key is refused (D44)', () => {
+  const nijo: RoutePoint = { placeId: 'place-c', lat: 35.0142, lon: 135.7481 };
+
+  it('skips the service for 10 minutes, then asks again', async () => {
+    const { routing, fake, lines, clock } = setup(refused(), refused());
+
+    await expect(routing.travel(kinkakuji, koryoMuseum, 'driving')).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(lines.some((line) => line.message.startsWith('openrouteservice refused the key'))).toBe(
+      true,
+    );
+
+    clock.ms += REFUSAL_PAUSE_MS - 1;
+    await expect(routing.travel(koryoMuseum, nijo, 'walking')).rejects.toMatchObject({
+      kind: 'paused',
+    });
+    expect(fake.calls).toHaveLength(1);
+
+    clock.ms += 1;
+    await expect(routing.travel(koryoMuseum, nijo, 'walking')).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(fake.calls).toHaveLength(2);
+  });
+
+  it('still answers from the cache while paused', async () => {
+    const { routing, fake, cache } = setup(refused());
+    await routing.travel(kinkakuji, koryoMuseum, 'driving').catch(() => undefined);
+    // Tripwise's own record of a "no route" answer (not openrouteservice's format).
+    const { cacheParams } = routeRequest(koryoMuseum, nijo, 'driving');
+    await cache.set(cacheKey('ors', cacheParams), 'ors', { noRoute: { code: 2009 } }, 60_000);
+
+    await expect(routing.travel(koryoMuseum, nijo, 'driving')).rejects.toThrow(
+      'No route between the places (code 2009).',
+    );
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  it('becomes an estimate at once behind the fallback', async () => {
+    const { routing, fake, logger } = setup(refused());
+    const withFallback = withEstimateFallback(routing, logger);
+    await withFallback.travel(kinkakuji, koryoMuseum, 'driving');
+
+    await expect(withFallback.travel(koryoMuseum, nijo, 'walking')).resolves.toEqual(
+      estimateLeg(koryoMuseum, nijo, 'walking'),
+    );
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  it('does not pause after a server error', async () => {
+    const { routing, fake } = setup(
+      jsonResponse({}, 503),
+      jsonResponse({}, 503),
+      jsonResponse({}, 503),
+      refused(),
+    );
+    await routing.travel(kinkakuji, koryoMuseum, 'driving').catch(() => undefined);
+
+    await expect(routing.travel(koryoMuseum, nijo, 'walking')).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(fake.calls).toHaveLength(4);
   });
 });
 

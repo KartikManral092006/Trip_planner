@@ -19,7 +19,9 @@ export type ProviderErrorKind =
   /** Our own daily quota for the service is used up. */
   | 'quota'
   /** So many requests are queued that this one would wait too long. */
-  | 'busy';
+  | 'busy'
+  /** The service refused our key a moment ago; we skip it for a few minutes. */
+  | 'paused';
 
 export class ProviderError extends Error {
   override name = 'ProviderError';

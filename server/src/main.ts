@@ -17,7 +17,14 @@ const providers = createLiveProviders({
   orsApiKey: config.ORS_API_KEY,
 });
 
-const app = createApp({ config, prisma, placeProvider: providers.places, logger });
+const app = createApp({
+  config,
+  prisma,
+  placeProvider: providers.places,
+  routingProvider: providers.routing,
+  weatherProvider: providers.weather,
+  logger,
+});
 
 const server = app.listen(config.PORT, () => {
   logger.info('server started', { port: config.PORT, env: config.NODE_ENV });

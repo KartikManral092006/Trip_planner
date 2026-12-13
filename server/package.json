@@ -13,7 +13,9 @@
     "db:deploy": "prisma migrate deploy",
     "spike": "node scripts/spike/dataSpike.ts",
     "fixtures:record": "node --env-file-if-exists=../.env scripts/providers/recordFixtures.ts",
-    "providers:unblock": "node --env-file-if-exists=../.env scripts/providers/unblock.ts"
+    "providers:unblock": "node --env-file-if-exists=../.env scripts/providers/unblock.ts",
+    "plan:places": "node --env-file-if-exists=../.env scripts/plans/plan.ts places",
+    "plan:create": "node --env-file-if-exists=../.env scripts/plans/plan.ts create"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",

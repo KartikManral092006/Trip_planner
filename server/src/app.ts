@@ -15,34 +15,40 @@ import {
 } from './middleware/rateLimit.ts';
 import { requestId } from './middleware/requestId.ts';
 import type { PlaceProvider } from './providers/places.ts';
+import type { RoutingProvider } from './providers/routing.ts';
+import type { WeatherProvider } from './providers/weather.ts';
 import { authRoutes } from './routes/auth.ts';
 import { budgetRoutes } from './routes/budgets.ts';
 import { healthRoutes } from './routes/health.ts';
 import { inviteRoutes, tripInviteRoutes } from './routes/invites.ts';
 import { memberRoutes } from './routes/members.ts';
 import { placeRoutes } from './routes/places.ts';
+import { planItemRoutes, planRoutes, tripPlanRoutes } from './routes/plans.ts';
 import { tripRoutes } from './routes/trips.ts';
 import { createAuthService } from './services/authService.ts';
 import { createBudgetService } from './services/budgetService.ts';
 import { createInviteService } from './services/inviteService.ts';
 import { createMemberService } from './services/memberService.ts';
 import { createPlaceService } from './services/placeService.ts';
+import { createPlanService } from './services/planService.ts';
 import { createTripService } from './services/tripService.ts';
 
 export interface AppDeps {
   config: Pick<Config, 'NODE_ENV' | 'JWT_SECRET' | 'APP_ORIGIN' | 'TRUST_PROXY'>;
   prisma: PrismaClient;
   placeProvider: PlaceProvider;
+  routingProvider: RoutingProvider;
+  weatherProvider: WeatherProvider;
   logger: Logger;
   rateLimits?: RateLimitSettings;
 }
 
 /**
  * Builds the Express app from its dependencies. Tests call this with a test database,
- * the recorded place provider and a silent logger; src/main.ts calls it for real.
+ * offline providers and a silent logger; src/main.ts calls it for real.
  */
 export function createApp(deps: AppDeps): Express {
-  const { config, prisma, placeProvider, logger } = deps;
+  const { config, prisma, placeProvider, routingProvider, weatherProvider, logger } = deps;
   const rateLimits = deps.rateLimits ?? DEFAULT_RATE_LIMITS;
 
   const sessions = createSessionService({
@@ -55,6 +61,11 @@ export function createApp(deps: AppDeps): Express {
   const inviteService = createInviteService({ prisma, appOrigin: config.APP_ORIGIN });
   const budgetService = createBudgetService({ prisma });
   const placeService = createPlaceService({ prisma, placeProvider });
+  const planService = createPlanService({
+    prisma,
+    routing: routingProvider,
+    weather: weatherProvider,
+  });
 
   const app = express();
   app.set('trust proxy', config.TRUST_PROXY);
@@ -108,6 +119,10 @@ export function createApp(deps: AppDeps): Express {
       searchLimiter: createRateLimiter(rateLimits.placeSearch),
     }),
   );
+
+  api.use('/trips/:tripId/plans', requireAuth, tripPlanRoutes({ prisma, planService }));
+  api.use('/plans', requireAuth, planRoutes({ prisma, planService }));
+  api.use('/plan-items', requireAuth, planItemRoutes({ prisma, planService }));
 
   app.use('/api', api);
   app.use(notFoundHandler);

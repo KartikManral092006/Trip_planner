@@ -13,6 +13,7 @@ const PROVIDER_MESSAGES: Record<ProviderErrorKind, string> = {
   blocked: 'A data service is paused while the operator checks a problem.',
   quota: "Today's limit for a data service is used up. Please try again tomorrow.",
   busy: 'Many requests are waiting for a data service. Please try again in a minute.',
+  paused: 'A data service refused a request a moment ago. Please try again later.',
 };
 
 function providerUnavailable(error: ProviderError): AppError {

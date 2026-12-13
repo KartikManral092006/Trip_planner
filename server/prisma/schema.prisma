@@ -46,6 +46,29 @@ enum BudgetCategory {
   @@map("budget_category")
 }
 
+enum PlanStatus {
+  draft
+  proposed
+  accepted
+  superseded
+
+  @@map("plan_status")
+}
+
+enum TravelProfile {
+  driving
+  walking
+
+  @@map("travel_profile")
+}
+
+// Who supplied an item's cost. Only users may (PLAN.md section 9); the agent never does.
+enum CostSource {
+  user
+
+  @@map("cost_source")
+}
+
 model User {
   id           String   @id @default(uuid(7)) @db.Uuid
   // Always stored trimmed and lowercased by the auth service.
@@ -85,23 +108,24 @@ model Trip {
   members         TripMember[]
   invites         Invite[]
   categoryBudgets CategoryBudget[]
+  plans           Plan[]
 
   @@index([ownerId])
   @@map("trips")
 }
 
 model TripMember {
-  tripId          String   @map("trip_id") @db.Uuid
-  trip            Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  userId          String   @map("user_id") @db.Uuid
-  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tripId          String     @map("trip_id") @db.Uuid
+  trip            Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  userId          String     @map("user_id") @db.Uuid
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   role            MemberRole
   // Money is decimal, never float.
-  budgetPerPerson Decimal? @map("budget_per_person") @db.Decimal(12, 2)
+  budgetPerPerson Decimal?   @map("budget_per_person") @db.Decimal(12, 2)
   // Values come from a fixed list validated in code (src/domain/interests.ts).
-  interests       String[] @default([])
-  pace            Pace     @default(normal)
-  joinedAt        DateTime @default(now()) @map("joined_at") @db.Timestamptz(3)
+  interests       String[]   @default([])
+  pace            Pace       @default(normal)
+  joinedAt        DateTime   @default(now()) @map("joined_at") @db.Timestamptz(3)
 
   @@id([tripId, userId])
   @@index([userId])
@@ -159,6 +183,8 @@ model Place {
   raw         Json
   fetchedAt   DateTime @map("fetched_at") @db.Timestamptz(3)
 
+  planItems PlanItem[]
+
   @@unique([provider, providerRef])
   @@map("places")
 }
@@ -192,4 +218,74 @@ model ProviderSlot {
   blockedReason String?   @map("blocked_reason")
 
   @@map("provider_slots")
+}
+
+// ---------------------------------------------------------------------------------------
+// Phase 3: plans
+// ---------------------------------------------------------------------------------------
+
+// One version of a trip's plan. A new version is a new row; an accepted plan is never
+// rewritten by the agent (PLAN.md section 5). At most one accepted plan per trip, enforced
+// by a partial unique index in the migration.
+model Plan {
+  id         String     @id @default(uuid(7)) @db.Uuid
+  tripId     String     @map("trip_id") @db.Uuid
+  trip       Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  versionNo  Int        @map("version_no")
+  status     PlanStatus @default(draft)
+  // The validator's latest report (src/planning/validator.ts), with when it ran.
+  validation Json
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  items PlanItem[]
+  legs  PlanLeg[]
+
+  @@unique([tripId, versionNo])
+  @@map("plans")
+}
+
+model PlanItem {
+  id               String      @id @default(uuid(7)) @db.Uuid
+  planId           String      @map("plan_id") @db.Uuid
+  plan             Plan        @relation(fields: [planId], references: [id], onDelete: Cascade)
+  // Day 1 is the trip's start date.
+  dayNo            Int         @map("day_no")
+  // Order within the day, from 1.
+  position         Int
+  // Required: an item can only point at a place the map data returned (PLAN.md section 7).
+  placeId          String      @map("place_id") @db.Uuid
+  place            Place       @relation(fields: [placeId], references: [id], onDelete: Restrict)
+  // Local time at the destination, in minutes after midnight (D40).
+  startMin         Int         @map("start_min")
+  endMin           Int         @map("end_min")
+  outdoor          Boolean
+  estCostPerPerson Decimal?    @map("est_cost_per_person") @db.Decimal(12, 2)
+  costSource       CostSource? @map("cost_source")
+  notes            String?
+
+  legFrom PlanLeg? @relation("LegFrom")
+  legTo   PlanLeg? @relation("LegTo")
+
+  @@unique([planId, dayNo, position])
+  @@index([placeId])
+  @@map("plan_items")
+}
+
+// Travel between two consecutive items of one day.
+model PlanLeg {
+  id         String        @id @default(uuid(7)) @db.Uuid
+  planId     String        @map("plan_id") @db.Uuid
+  plan       Plan          @relation(fields: [planId], references: [id], onDelete: Cascade)
+  fromItemId String        @unique @map("from_item_id") @db.Uuid
+  fromItem   PlanItem      @relation("LegFrom", fields: [fromItemId], references: [id], onDelete: Cascade)
+  toItemId   String        @unique @map("to_item_id") @db.Uuid
+  toItem     PlanItem      @relation("LegTo", fields: [toItemId], references: [id], onDelete: Cascade)
+  profile    TravelProfile
+  durationS  Int           @map("duration_s")
+  distanceM  Int           @map("distance_m")
+  // True when the routing service failed and this is the straight-line estimate.
+  estimated  Boolean
+
+  @@index([planId])
+  @@map("plan_legs")
 }

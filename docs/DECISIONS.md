@@ -450,9 +450,8 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   not asked again; the caller gets an estimate.
 - **Other 4xx (such as this 403): not cached, not retried, and no persistent block.** Unlike
   Nominatim (D29), a refusal here is not a usage-policy warning, and a quota 403 clears the
-  next day. **Trade-off:** while the key is refused, each leg still waits for its 3 s slot
-  before failing. Nothing calls routing yet; if planning (Phase 3 or 4) makes this slow, add a
-  short-lived "service down" flag.
+  next day. **Trade-off:** while the key is refused, each leg would wait for its 3 s slot
+  before failing. Phase 3 added a 10-minute pause after a refusal (D44).
 - **Configuration:** `ORS_API_KEY` is required when `NODE_ENV=production`. In development a
   missing key logs a warning and every leg is an estimate.
 - **Terms (staff post, thread 8079, 12 Oct 2026):** results are licensed CC-BY-SA 4.0. The
@@ -462,6 +461,113 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   header logging stay `it.todo` until real answers are recorded; no answer is made up. Four
   deliberate bugs (swapped lat/lon, key in the URL, caching any 4xx, the old host) each made a
   test fail.
+
+## Phase 3
+
+### D37. Active hours count items and travel, not free time (decided by the human)
+
+- **Choice:** for validator rule 5 (pace), a day's active time is the sum of its items'
+  durations plus the travel between them. Gaps with no item, such as a lunch break, are rest.
+- **Alternative:** the span from the first start to the last end. Simpler to explain, but a
+  relaxed group with a long lunch would be flagged for a day that is not tiring.
+- **Trade-off:** a day with items at 08:00 and 21:00 passes even though the group is out for
+  13 hours. Rule 4 and the group's own judgement cover that; the rule measures effort.
+
+### D38. The plan states each leg's travel mode (decided by the human)
+
+- **Choice:** every item after a day's first says how the group gets there:
+  `"travelFromPrevious": "walking"` or `"driving"`. The development script's file states it
+  now; the agent will choose in Phase 4 (it can compare both with `get_travel_time`). A
+  first item with a mode, or a later item without one, is refused as invalid input.
+- **Alternatives:** automatic by distance (a fixed threshold the group cannot override), or
+  always driving (car times for a five-minute walk).
+
+### D39. Members can edit the accepted plan, not superseded ones (decided by the human)
+
+- `PATCH /plan-items/:id` (owner or editor) changes an item's cost estimate or notes on a
+  draft, proposed or accepted plan, then re-validates. Superseded versions are history:
+  409 `PLAN_READ_ONLY`.
+- **Why:** groups learn real costs after they accept a plan, and only the agent creates new
+  versions, so freezing the accepted plan would leave nowhere to record them.
+- **Consequence:** an edit can give the accepted plan errors (for example over budget). The
+  report shows them; flagging the trip for a re-plan is Phase 6.
+
+### D40. Plan storage
+
+- **Times as minutes after midnight** (`start_min`, `end_min`, 0 to 1439), not Postgres
+  `TIME`: Prisma maps `TIME` to a JavaScript `Date` on 1 January 1970, which invites
+  time-zone mistakes. The API shows `"09:30"`. Times are local at the destination, and an
+  item cannot cross midnight. This replaces `start_time` and `end_time` in PLAN.md section 7.
+- **Rules in the database:** `place_id` is a required foreign key; at most one `accepted`
+  plan per trip (a partial unique index); a cost always has `cost_source = 'user'`, and the
+  source is never set without a cost; positions and days start at 1; one leg into and out of
+  each item. Prisma does not report the hand-written rules as drift (checked with an empty
+  `migrate dev` run).
+- **"Ends before it starts" is not a database rule.** It is validator rule 2, so a draft with
+  that mistake is saved with a report saying so, and the agent can fix it.
+- **Versions:** each new draft takes the next `version_no`. The trip row is locked
+  (`SELECT ... FOR UPDATE`) while the number is chosen, so two drafts saved at once get
+  different numbers instead of one failing.
+- **The report is stored with the plan** (`plans.validation`, with `validatedAt`) and parsed
+  through a schema when read. Creating a plan, editing an item and accepting a plan re-run
+  the validator; reading a plan does not, so a read never calls a provider.
+- **Network calls before transactions:** routing and weather are looked up first, then the
+  rows are written in one transaction. No database lock is held while waiting on a service.
+- **`created_by_run_id` is deferred to Phase 4**, when the table it points at exists.
+
+### D41. Validator details PLAN.md leaves open
+
+- **Boundaries:** exactly the limit is allowed for distance (60 km), the travel gap (travel
+  plus 10 minutes), pace hours and the budget; 60% rain chance already warns. Items that touch
+  (one ends at 10:00, the next starts at 10:00) do not overlap, but rule 4 still asks for the
+  buffer between them.
+- **A zero-length item** (start equals end) is an error under rule 2.
+- **Rule 4** compares seconds: 15 minutes 1 second of travel does not fit a 25-minute gap.
+  Items out of time order are reported under rule 4; a consecutive pair that overlaps is
+  reported once, under rule 2.
+- **Rule 6** uses trip days (end − start + 1) × the category budgets, plus the item costs
+  members have entered. Unset categories count as 0. With no member budget the rule cannot
+  run; warning 5 says so.
+- **Weather** is looked up only for trip days with an outdoor item. A failed lookup and a
+  missing rain probability give warning 4 with a reason (`service_unavailable`, `no_value`,
+  `beyond_horizon`); a day already past gives nothing. After one failure the remaining dates
+  are not requested.
+- **Messages name items by position** ("day 2, item 3"), never by place name, because place
+  names are untrusted map data and the agent will read these reports. Each issue also carries
+  item IDs and a stable `rule` code for the interface and the evaluation.
+- **Money** is summed in integer minor units (paise), never floats.
+
+### D42. Travel legs are looked up one at a time
+
+- Legs connect consecutive items within a day, never across days. They are requested in
+  sequence, not all at once: the routing limiter spaces requests 3 s apart, so a burst would
+  queue later legs past the 30 s wait limit and turn them into estimates even when the
+  service works. With 12 legs and the current provisional limit (11 gaps of 3 s), saving a
+  plan can take about half a minute; the agent runs in the background (Phase 4), so that is
+  acceptable.
+
+### D43. No API route creates a plan; costs enter only through PATCH
+
+- PLAN.md section 11 lists no create route: the agent saves drafts in Phase 4. Until then
+  `npm run plan:create` (development only; it refuses `NODE_ENV=production`) saves a draft
+  from a JSON file through the same `createDraftPlan` the agent will use.
+  `npm run plan:places` lists places already stored near the trip, with IDs, without any new
+  Nominatim request.
+- **The draft input has no cost field.** Costs are set only by members, through
+  `PATCH /plan-items/:id`. So "the agent may not supply costs" (PLAN.md section 9) holds by
+  construction, not by a check that could be forgotten.
+- Unknown place IDs are refused with 422 `UNKNOWN_PLACE` and nothing is saved.
+- **Checked by breaking things:** 12 deliberate bugs (four boundaries flipped, the buffer
+  dropped, the wrong member's pace, travel left out of active time, the rain threshold, an
+  accept that ignores fresh errors, superseded plans made editable, plan routes without the
+  membership check) each made at least one test fail.
+
+### D44. Pause openrouteservice after it refuses the key
+
+- After a 401 or 403, the client skips the service for 10 minutes (kind `paused`), so legs
+  become estimates at once instead of each waiting for a rate-limit slot first. Cached legs
+  are still served. The pause lives in memory: it saves time, it does not enforce a policy,
+  so it need not be shared between processes. A 5xx does not start it.
 
 ---
 

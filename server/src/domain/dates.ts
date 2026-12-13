@@ -15,6 +15,11 @@ export function formatDateOnly(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** The date `days` calendar days later (or earlier, when negative). */
+export function addDays(date: Date, days: number): Date {
+  return new Date(date.getTime() + days * DAY_MS);
+}
+
 /** Number of calendar days covered, counting both ends: 15th to 17th is 3 days. */
 export function tripLengthDays(start: Date, end: Date): number {
   return Math.round((end.getTime() - start.getTime()) / DAY_MS) + 1;

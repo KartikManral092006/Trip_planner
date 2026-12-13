@@ -25,3 +25,6 @@ export const forbidden = (message = 'You do not have permission to do this.') =>
 // Non-members get the same answer as for a trip that does not exist, so the API
 // never reveals which trip IDs are real.
 export const tripNotFound = () => new AppError(404, 'TRIP_NOT_FOUND', 'Trip not found.');
+export const planNotFound = () => new AppError(404, 'PLAN_NOT_FOUND', 'Plan not found.');
+export const planItemNotFound = () =>
+  new AppError(404, 'PLAN_ITEM_NOT_FOUND', 'Plan item not found.');

@@ -25,6 +25,12 @@ export const ORS_BASE_URL = 'https://api.heigit.org';
 /** Provisional and deliberately low until the free-plan quotas are confirmed (D36). */
 export const ORS_RULE: SlotRule = { gapMs: 3000, dailyLimit: 500 };
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * After the key is refused (401 or 403), skip the service for this long: every leg falls
+ * back to an estimate at once instead of waiting for its rate-limit slot first (D44).
+ * Cached legs are still served. Kept in memory: it only saves time, it is not a policy.
+ */
+export const REFUSAL_PAUSE_MS = 10 * 60 * 1000;
 
 export const ORS_PROFILES: Record<TravelProfile, string> = {
   driving: 'driving-car',
@@ -100,11 +106,14 @@ export interface OrsDeps {
   apiKey: string;
   userAgent: string;
   baseUrl?: string;
+  now?: () => number;
 }
 
 export function createOrsRouting(deps: OrsDeps): RoutingProvider {
   const { http, cache, limiter, apiKey, userAgent } = deps;
   const baseUrl = deps.baseUrl ?? ORS_BASE_URL;
+  const now = deps.now ?? Date.now;
+  let pausedUntil = 0;
 
   return {
     async travel(from, to, profile): Promise<TravelLeg> {
@@ -116,6 +125,13 @@ export function createOrsRouting(deps: OrsDeps): RoutingProvider {
         http.logger,
         { provider: 'ors', key: cacheKey('ors', cacheParams), ttlMs: CACHE_TTL_MS },
         async () => {
+          if (now() < pausedUntil) {
+            throw new ProviderError(
+              'ors',
+              'paused',
+              'openrouteservice refused our key recently; not asking again yet.',
+            );
+          }
           try {
             const answer = await requestJson(
               {
@@ -135,6 +151,14 @@ export function createOrsRouting(deps: OrsDeps): RoutingProvider {
             parseAnswer(answer.body); // throws before caching if the shape is wrong
             return answer.body;
           } catch (error) {
+            if (error instanceof ProviderError && (error.status === 401 || error.status === 403)) {
+              pausedUntil = now() + REFUSAL_PAUSE_MS;
+              http.logger.warn('openrouteservice refused the key; using estimates for a while', {
+                provider: 'ors',
+                status: error.status,
+                pauseMinutes: REFUSAL_PAUSE_MS / 60_000,
+              });
+            }
             // A 4xx carrying a "no route" code is an answer, not a failure: cache it.
             if (
               error instanceof ProviderError &&

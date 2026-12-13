@@ -7,7 +7,9 @@ import {
   createTrip,
   disconnect,
   resetDatabase,
+  searchMuseums,
   signUp,
+  testPlanService,
   testPrisma,
   type Client,
   type TestUser,
@@ -15,19 +17,35 @@ import {
 
 /*
  * PLAN.md rule 15: every route that touches a trip checks membership and role on the
- * server. This table lists every trip route once. Each one is tried by someone with no
+ * server. This table lists every trip route once, including routes that name a plan or
+ * plan item of the trip instead of the trip itself. Each one is tried by someone with no
  * session, by a signed-in non-member, and by each role it does not allow.
  */
 
 type Method = 'get' | 'post' | 'patch' | 'put' | 'delete';
 type Role = 'owner' | 'editor' | 'viewer';
 
+interface Ids {
+  tripId: string;
+  ownerId: string;
+  planId: string;
+  itemId: string;
+}
+
 interface TripRoute {
   method: Method;
-  path: (tripId: string, ownerId: string) => string;
+  path: (tripId: string, ids: Ids) => string;
   body?: object;
   allowed: readonly Role[];
+  /** What the URL names, when not the trip itself: a plan or a plan item of it. */
+  names?: 'plan' | 'planItem';
 }
+
+const NOT_FOUND_CODE = {
+  trip: 'TRIP_NOT_FOUND',
+  plan: 'PLAN_NOT_FOUND',
+  planItem: 'PLAN_ITEM_NOT_FOUND',
+};
 
 const ALL_ROLES: readonly Role[] = ['owner', 'editor', 'viewer'];
 
@@ -48,7 +66,7 @@ const TRIP_ROUTES: TripRoute[] = [
     allowed: ALL_ROLES,
   },
   // Removing someone else (here: the owner) is owner-only. Leaving is tested separately.
-  { method: 'delete', path: (t, owner) => `/api/trips/${t}/members/${owner}`, allowed: [] },
+  { method: 'delete', path: (t, ids) => `/api/trips/${t}/members/${ids.ownerId}`, allowed: [] },
   { method: 'post', path: (t) => `/api/trips/${t}/invites`, body: {}, allowed: ['owner'] },
   { method: 'get', path: (t) => `/api/trips/${t}/category-budgets`, allowed: ALL_ROLES },
   {
@@ -62,18 +80,67 @@ const TRIP_ROUTES: TripRoute[] = [
     path: (t) => `/api/trips/${t}/places/search?q=Kinkaku-ji`,
     allowed: ALL_ROLES,
   },
+  { method: 'get', path: (t) => `/api/trips/${t}/plans`, allowed: ALL_ROLES },
+  {
+    method: 'get',
+    path: (_t, ids) => `/api/plans/${ids.planId}`,
+    allowed: ALL_ROLES,
+    names: 'plan',
+  },
+  {
+    method: 'post',
+    path: (_t, ids) => `/api/plans/${ids.planId}/accept`,
+    allowed: ['owner'],
+    names: 'plan',
+  },
+  {
+    method: 'patch',
+    path: (_t, ids) => `/api/plan-items/${ids.itemId}`,
+    body: { notes: 'Changed' },
+    allowed: ['owner', 'editor'],
+    names: 'planItem',
+  },
 ];
 
-const label = (route: TripRoute) =>
-  `${route.method.toUpperCase()} ${route.path(':tripId', ':userId').replace('/api', '').replace(/\?.*/, '')}`;
+const PLACEHOLDERS: Ids = {
+  tripId: ':tripId',
+  ownerId: ':userId',
+  planId: ':planId',
+  itemId: ':itemId',
+};
 
-function send(agent: Client, route: TripRoute, tripId: string, ownerId: string) {
-  const req = agent[route.method](route.path(tripId, ownerId));
+const label = (route: TripRoute) =>
+  `${route.method.toUpperCase()} ${route
+    .path(PLACEHOLDERS.tripId, PLACEHOLDERS)
+    .replace('/api', '')
+    .replace(/\?.*/, '')}`;
+
+function send(agent: Client, route: TripRoute, ids: Ids) {
+  const req = agent[route.method](route.path(ids.tripId, ids));
   return route.body ? req.send(route.body) : req;
 }
 
+/** The IDs with the one the route names (trip, plan or item) replaced. */
+function withNamedId(route: TripRoute, base: Ids, id: string): Ids {
+  if (route.names === 'plan') return { ...base, planId: id };
+  if (route.names === 'planItem') return { ...base, itemId: id };
+  return { ...base, tripId: id };
+}
+
+/** Everything the outsider could change: the trip and all that hangs off it. */
+const snapshot = () =>
+  testPrisma().trip.findUniqueOrThrow({
+    where: { id: ids.tripId },
+    include: {
+      members: true,
+      invites: true,
+      categoryBudgets: true,
+      plans: { include: { items: true, legs: true } },
+    },
+  });
+
 let app: ReturnType<typeof buildApp>;
-let tripId: string;
+let ids: Ids;
 let owner: { agent: Client; user: TestUser };
 let byRole: Record<Exclude<Role, 'owner'>, Client>;
 let outsider: Client;
@@ -85,50 +152,56 @@ beforeEach(async () => {
   const editor = await signUp(app, 'Editor');
   const viewer = await signUp(app, 'Viewer');
   outsider = (await signUp(app, 'Outsider')).agent;
-  tripId = await createTrip(owner.agent);
+  const tripId = await createTrip(owner.agent);
   await addMember(owner.agent, tripId, editor.agent, 'editor');
   await addMember(owner.agent, tripId, viewer.agent, 'viewer');
   byRole = { editor: editor.agent, viewer: viewer.agent };
+
+  const [museum] = await searchMuseums(owner.agent, tripId);
+  if (!museum) throw new Error('The recorded search returned no museum');
+  const plan = await testPlanService().createDraftPlan(tripId, {
+    days: [
+      { dayNo: 1, items: [{ placeId: museum.id, start: '10:00', end: '11:00', outdoor: false }] },
+    ],
+  });
+  const itemId = plan.days[0]?.items[0]?.id;
+  if (!itemId) throw new Error('The plan has no item');
+  ids = { tripId, ownerId: owner.user.id, planId: plan.id, itemId };
 });
 afterAll(disconnect);
 
 describe.each(TRIP_ROUTES.map((route) => [label(route), route] as const))('%s', (_name, route) => {
   it('401 without a session', async () => {
-    const res = await send(request(app), route, tripId, owner.user.id).set('X-Tripwise-CSRF', '1');
+    const res = await send(request(app), route, ids).set('X-Tripwise-CSRF', '1');
 
     expect(res.status).toBe(401);
   });
 
   it('404 for a signed-in non-member, and nothing changes', async () => {
-    const before = await testPrisma().trip.findUniqueOrThrow({
-      where: { id: tripId },
-      include: { members: true, invites: true, categoryBudgets: true },
-    });
+    const before = await snapshot();
+    const placesBefore = await testPrisma().place.count();
 
-    const res = await send(outsider, route, tripId, owner.user.id);
+    const res = await send(outsider, route, ids);
 
     expect(res.status).toBe(404);
-    expect(res.body.error.code).toBe('TRIP_NOT_FOUND');
+    expect(res.body.error.code).toBe(NOT_FOUND_CODE[route.names ?? 'trip']);
     // Nothing was looked up or stored for the outsider either.
-    await expect(testPrisma().place.count()).resolves.toBe(0);
-    const after = await testPrisma().trip.findUniqueOrThrow({
-      where: { id: tripId },
-      include: { members: true, invites: true, categoryBudgets: true },
-    });
-    expect(after).toEqual(before);
+    await expect(testPrisma().place.count()).resolves.toBe(placesBefore);
+    expect(await snapshot()).toEqual(before);
   });
 
-  it('404 for a trip that does not exist or a malformed ID', async () => {
+  it(`404 for a ${route.names ?? 'trip'} that does not exist or a malformed ID`, async () => {
     for (const id of [randomUUID(), 'not-a-uuid']) {
-      const res = await send(owner.agent, route, id, owner.user.id);
+      const res = await send(owner.agent, route, withNamedId(route, ids, id));
       expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe(NOT_FOUND_CODE[route.names ?? 'trip']);
     }
   });
 
   for (const role of ['editor', 'viewer'] as const) {
     const allowed = route.allowed.includes(role);
     it(`${role} is ${allowed ? 'allowed' : 'refused with 403'}`, async () => {
-      const res = await send(byRole[role], route, tripId, owner.user.id);
+      const res = await send(byRole[role], route, ids);
 
       if (allowed) expect(res.status).toBeLessThan(300);
       else {
@@ -144,12 +217,16 @@ it('covers every trip route in PLAN.md section 11 built so far', () => {
     [
       'DELETE /trips/:tripId',
       'DELETE /trips/:tripId/members/:userId',
+      'GET /plans/:planId',
       'GET /trips/:tripId',
       'GET /trips/:tripId/category-budgets',
       'GET /trips/:tripId/members',
       'GET /trips/:tripId/places/search',
+      'GET /trips/:tripId/plans',
+      'PATCH /plan-items/:itemId',
       'PATCH /trips/:tripId',
       'PATCH /trips/:tripId/members/me',
+      'POST /plans/:planId/accept',
       'POST /trips/:tripId/invites',
       'PUT /trips/:tripId/category-budgets',
     ].sort(),

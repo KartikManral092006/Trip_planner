@@ -7,11 +7,16 @@ import { createLogger } from '../../src/lib/logger.ts';
 import { CSRF_HEADER } from '../../src/middleware/csrf.ts';
 import type { RateLimitSettings } from '../../src/middleware/rateLimit.ts';
 import type { PlaceProvider } from '../../src/providers/places.ts';
+import { estimateOnlyRouting, type RoutingProvider } from '../../src/providers/routing.ts';
+import type { WeatherProvider } from '../../src/providers/weather.ts';
+import { createPlanService } from '../../src/services/planService.ts';
+import { scriptedWeather } from './fakeWeather.ts';
 import { createRecordedPlaceProvider } from './recordedPlaces.ts';
 
 /*
- * Shared setup for API tests: a real Express app on the test database, the recorded
- * (offline) place provider, and a silent logger. Nothing here calls an external service.
+ * Shared setup for API tests: a real Express app on the test database, offline providers
+ * (recorded places, estimated travel times, scripted weather) and a silent logger.
+ * Nothing here calls an external service.
  */
 
 export const TEST_ORIGIN = 'http://localhost:5173';
@@ -33,8 +38,8 @@ export function testPrisma(): PrismaClient {
 /** Empties every table. Test files run one at a time (see vitest.config.ts). */
 export async function resetDatabase(): Promise<void> {
   await testPrisma().$executeRaw`
-    TRUNCATE "category_budgets", "invites", "trip_members", "trips", "users",
-             "places", "api_cache", "provider_slots" CASCADE`;
+    TRUNCATE "plan_legs", "plan_items", "plans", "category_budgets", "invites",
+             "trip_members", "trips", "users", "places", "api_cache", "provider_slots" CASCADE`;
 }
 
 export async function disconnect(): Promise<void> {
@@ -42,9 +47,15 @@ export async function disconnect(): Promise<void> {
   prisma = undefined;
 }
 
+export interface TestProviders {
+  placeProvider?: PlaceProvider;
+  routingProvider?: RoutingProvider;
+  weatherProvider?: WeatherProvider;
+}
+
 export function buildApp(
   // Rate limits: only the ones a test sets; the rest stay relaxed.
-  options: { rateLimits?: Partial<RateLimitSettings>; placeProvider?: PlaceProvider } = {},
+  options: { rateLimits?: Partial<RateLimitSettings> } & TestProviders = {},
 ): Express {
   return createApp({
     config: {
@@ -55,6 +66,8 @@ export function buildApp(
     },
     prisma: testPrisma(),
     placeProvider: options.placeProvider ?? createRecordedPlaceProvider(),
+    routingProvider: options.routingProvider ?? estimateOnlyRouting,
+    weatherProvider: options.weatherProvider ?? scriptedWeather(),
     logger: createLogger({ silent: true }),
     rateLimits: { ...RELAXED_LIMITS, ...options.rateLimits },
   });
@@ -115,4 +128,24 @@ export async function addMember(
   expect(invite.status).toBe(201);
   const accepted = await member.post(`/api/invites/${invite.body.invite.token}/accept`);
   expect(accepted.status).toBe(201);
+}
+
+/**
+ * The plan service on the test database. There is no route that creates a plan (the
+ * agent will, in Phase 4), so tests create drafts through the service, as the
+ * development script does.
+ */
+export function testPlanService(options: Omit<TestProviders, 'placeProvider'> = {}) {
+  return createPlanService({
+    prisma: testPrisma(),
+    routing: options.routingProvider ?? estimateOnlyRouting,
+    weather: options.weatherProvider ?? scriptedWeather(),
+  });
+}
+
+/** Real places from the recorded Kyoto museum search, stored through the search route. */
+export async function searchMuseums(agent: Client, tripId: string) {
+  const res = await agent.get(`/api/trips/${tripId}/places/search?category=museum`);
+  expect(res.status).toBe(200);
+  return res.body.places as { id: string; name: string; lat: number; lon: number }[];
 }
