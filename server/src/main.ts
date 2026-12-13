@@ -1,9 +1,13 @@
+import { createGroqLlm, GROQ_RULE } from './agent/llm.groq.ts';
 import { createApp } from './app.ts';
 import { buildUserAgent, loadConfig } from './config.ts';
 import { createPrismaClient } from './db.ts';
+import { createEventBus } from './events/bus.ts';
 import { createLogger } from './lib/logger.ts';
 import { appVersion } from './lib/version.ts';
 import { createLiveProviders } from './providers/live.ts';
+import { createLimiter, createPostgresSlotStore } from './providers/rateLimiter.ts';
+import { createServices } from './services/index.ts';
 
 // Starts the server. Loaded by index.ts only after the runtime check has passed.
 
@@ -17,6 +21,39 @@ const providers = createLiveProviders({
   orsApiKey: config.ORS_API_KEY,
 });
 
+const llm =
+  config.GROQ_API_KEY !== undefined && config.LLM_MODEL !== undefined
+    ? createGroqLlm({
+        apiKey: config.GROQ_API_KEY,
+        model: config.LLM_MODEL,
+        logger,
+        limiter: createLimiter({
+          provider: 'groq',
+          rule: GROQ_RULE,
+          store: createPostgresSlotStore(prisma),
+          maxWaitMs: 30_000,
+        }),
+      })
+    : null;
+if (llm === null) {
+  logger.warn('GROQ_API_KEY or LLM_MODEL is not set: the planning assistant is off');
+}
+
+const events = createEventBus();
+const services = createServices({
+  appOrigin: config.APP_ORIGIN,
+  prisma,
+  placeProvider: providers.places,
+  routingProvider: providers.routing,
+  weatherProvider: providers.weather,
+  llm,
+  events,
+  logger,
+});
+
+// Runs left "running" by the previous process were cut off (PLAN.md section 9).
+await services.agentRunner.recoverStaleRuns();
+
 const app = createApp({
   config,
   prisma,
@@ -24,6 +61,7 @@ const app = createApp({
   routingProvider: providers.routing,
   weatherProvider: providers.weather,
   logger,
+  services,
 });
 
 const server = app.listen(config.PORT, () => {
@@ -32,8 +70,12 @@ const server = app.listen(config.PORT, () => {
 
 function shutdown(signal: string) {
   logger.info('shutting down', { signal });
-  server.close(() => {
-    void prisma.$disconnect().finally(() => process.exit(0));
+  // Open event streams would keep server.close() waiting; end them first.
+  events.closeAll();
+  void services.agentRunner.shutdown().finally(() => {
+    server.close(() => {
+      void prisma.$disconnect().finally(() => process.exit(0));
+    });
   });
   // Do not hang forever on open connections.
   setTimeout(() => process.exit(1), 10_000).unref();

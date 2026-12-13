@@ -1,9 +1,12 @@
 import cookieParser from 'cookie-parser';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
+import type { LlmClient } from './agent/llm.ts';
+import type { AgentSettings } from './agent/settings.ts';
 import { createSessionService } from './auth/sessions.ts';
 import type { Config } from './config.ts';
 import type { PrismaClient } from './db.ts';
+import { createEventBus } from './events/bus.ts';
 import { errorHandler, notFoundHandler, redactPath } from './http/errorHandler.ts';
 import type { Logger } from './lib/logger.ts';
 import { authenticate, requireAuth } from './middleware/auth.ts';
@@ -17,21 +20,18 @@ import { requestId } from './middleware/requestId.ts';
 import type { PlaceProvider } from './providers/places.ts';
 import type { RoutingProvider } from './providers/routing.ts';
 import type { WeatherProvider } from './providers/weather.ts';
+import { agentRunRoutes, tripAgentRoutes } from './routes/agent.ts';
 import { authRoutes } from './routes/auth.ts';
 import { budgetRoutes } from './routes/budgets.ts';
 import { healthRoutes } from './routes/health.ts';
+import { eventRoutes } from './routes/events.ts';
 import { inviteRoutes, tripInviteRoutes } from './routes/invites.ts';
 import { memberRoutes } from './routes/members.ts';
+import { messageRoutes } from './routes/messages.ts';
 import { placeRoutes } from './routes/places.ts';
 import { planItemRoutes, planRoutes, tripPlanRoutes } from './routes/plans.ts';
 import { tripRoutes } from './routes/trips.ts';
-import { createAuthService } from './services/authService.ts';
-import { createBudgetService } from './services/budgetService.ts';
-import { createInviteService } from './services/inviteService.ts';
-import { createMemberService } from './services/memberService.ts';
-import { createPlaceService } from './services/placeService.ts';
-import { createPlanService } from './services/planService.ts';
-import { createTripService } from './services/tripService.ts';
+import { createServices, type Services } from './services/index.ts';
 
 export interface AppDeps {
   config: Pick<Config, 'NODE_ENV' | 'JWT_SECRET' | 'APP_ORIGIN' | 'TRUST_PROXY'>;
@@ -41,6 +41,13 @@ export interface AppDeps {
   weatherProvider: WeatherProvider;
   logger: Logger;
   rateLimits?: RateLimitSettings;
+  /** The language model; null or left out: the assistant is off. */
+  llm?: LlmClient | null;
+  agentSettings?: AgentSettings;
+  /** Built by the caller when it needs them too (main.ts); otherwise built here. */
+  services?: Services;
+  /** Time between event-stream heartbeats, in ms (tests shorten it). */
+  heartbeatMs?: number;
 }
 
 /**
@@ -48,24 +55,38 @@ export interface AppDeps {
  * offline providers and a silent logger; src/main.ts calls it for real.
  */
 export function createApp(deps: AppDeps): Express {
-  const { config, prisma, placeProvider, routingProvider, weatherProvider, logger } = deps;
+  const { config, prisma, logger } = deps;
   const rateLimits = deps.rateLimits ?? DEFAULT_RATE_LIMITS;
 
   const sessions = createSessionService({
     secret: config.JWT_SECRET,
     secureCookies: config.NODE_ENV === 'production',
   });
-  const authService = createAuthService({ prisma });
-  const tripService = createTripService({ prisma, placeProvider });
-  const memberService = createMemberService({ prisma });
-  const inviteService = createInviteService({ prisma, appOrigin: config.APP_ORIGIN });
-  const budgetService = createBudgetService({ prisma });
-  const placeService = createPlaceService({ prisma, placeProvider });
-  const planService = createPlanService({
-    prisma,
-    routing: routingProvider,
-    weather: weatherProvider,
-  });
+  const services =
+    deps.services ??
+    createServices({
+      appOrigin: config.APP_ORIGIN,
+      prisma,
+      placeProvider: deps.placeProvider,
+      routingProvider: deps.routingProvider,
+      weatherProvider: deps.weatherProvider,
+      llm: deps.llm ?? null,
+      events: createEventBus(),
+      logger,
+      ...(deps.agentSettings ? { agentSettings: deps.agentSettings } : {}),
+    });
+  const {
+    authService,
+    tripService,
+    memberService,
+    inviteService,
+    budgetService,
+    placeService,
+    planService,
+    messageService,
+    agentRunner,
+    events,
+  } = services;
 
   const app = express();
   app.set('trust proxy', config.TRUST_PROXY);
@@ -123,6 +144,24 @@ export function createApp(deps: AppDeps): Express {
   api.use('/trips/:tripId/plans', requireAuth, tripPlanRoutes({ prisma, planService }));
   api.use('/plans', requireAuth, planRoutes({ prisma, planService }));
   api.use('/plan-items', requireAuth, planItemRoutes({ prisma, planService }));
+
+  api.use(
+    '/trips/:tripId/agent',
+    requireAuth,
+    tripAgentRoutes({ prisma, agentRunner, runLimiter: createRateLimiter(rateLimits.agentRuns) }),
+  );
+  api.use('/agent/runs', requireAuth, agentRunRoutes({ prisma, agentRunner }));
+  api.use('/trips/:tripId/messages', requireAuth, messageRoutes({ prisma, messageService }));
+  api.use(
+    '/trips/:tripId/events',
+    requireAuth,
+    eventRoutes({
+      prisma,
+      events,
+      logger,
+      ...(deps.heartbeatMs === undefined ? {} : { heartbeatMs: deps.heartbeatMs }),
+    }),
+  );
 
   app.use('/api', api);
   app.use(notFoundHandler);

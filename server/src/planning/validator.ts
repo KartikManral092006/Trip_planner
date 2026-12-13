@@ -269,11 +269,9 @@ function checkPace(
   members: ValidationFacts['members'],
   settings: ValidationSettings,
 ): Issue<ErrorRule>[] {
-  if (members.length === 0) return [];
-  const slowest = members.reduce((a, b) =>
-    settings.paceLimitHours[b.pace] < settings.paceLimitHours[a.pace] ? b : a,
-  );
-  const limitH = settings.paceLimitHours[slowest.pace];
+  const group = groupPace(members, settings);
+  if (group === null) return [];
+  const { pace, limitH } = group;
 
   return [...days.entries()].flatMap(([dayNo, dayItems]) => {
     const itemsS = dayItems.reduce(
@@ -288,13 +286,28 @@ function checkPace(
     return [
       {
         rule: 'day_too_long' as const,
-        message: `Day ${dayNo} has ${formatDuration(activeS)} of activities and travel; the group's limit is ${limitH} h (the most relaxed member's pace is "${slowest.pace}").`,
+        message: `Day ${dayNo} has ${formatDuration(activeS)} of activities and travel; the group's limit is ${limitH} h (the most relaxed member's pace is "${pace}").`,
         dayNo,
         itemIds: dayItems.map((item) => item.id),
-        details: { activeS, itemsS, travelS, limitHours: limitH, pace: slowest.pace },
+        details: { activeS, itemsS, travelS, limitHours: limitH, pace },
       },
     ];
   });
+}
+
+/**
+ * The group's pace: the most relaxed member's, and its daily limit in hours. Null for a
+ * group with no members. The agent's trip context shows the same limit (Phase 4).
+ */
+export function groupPace(
+  members: readonly { pace: Pace }[],
+  settings: ValidationSettings = VALIDATION_SETTINGS,
+): { pace: Pace; limitH: number } | null {
+  if (members.length === 0) return null;
+  const slowest = members.reduce((a, b) =>
+    settings.paceLimitHours[b.pace] < settings.paceLimitHours[a.pace] ? b : a,
+  );
+  return { pace: slowest.pace, limitH: settings.paceLimitHours[slowest.pace] };
 }
 
 /** Rule 6. */

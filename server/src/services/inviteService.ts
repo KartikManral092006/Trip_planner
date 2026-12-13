@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { PrismaClient } from '../db.ts';
 import { formatDateOnly } from '../domain/dates.ts';
+import { noEvents, type EventBus } from '../events/bus.ts';
 import { Prisma } from '../generated/prisma/client.ts';
 import type { MemberRole } from '../generated/prisma/enums.ts';
 import { AppError } from '../http/errors.ts';
@@ -36,8 +37,14 @@ export interface AcceptResult {
   alreadyMember: boolean;
 }
 
-export function createInviteService(deps: { prisma: PrismaClient; appOrigin: string }) {
+export function createInviteService(deps: {
+  prisma: PrismaClient;
+  appOrigin: string;
+  /** Tells the trip's open pages when someone joins. */
+  events?: Pick<EventBus, 'publish'>;
+}) {
   const { prisma, appOrigin } = deps;
+  const events = deps.events ?? noEvents;
 
   function tokenHashOrThrow(token: string): string {
     // A malformed token cannot match anything; skip the database.
@@ -103,6 +110,14 @@ export function createInviteService(deps: { prisma: PrismaClient; appOrigin: str
    * would let both through.
    */
   async function acceptInvite(token: string, userId: string): Promise<AcceptResult> {
+    const result = await joinTrip(token, userId);
+    if (!result.alreadyMember) {
+      events.publish(result.tripId, { type: 'member.joined', data: { userId } });
+    }
+    return result;
+  }
+
+  async function joinTrip(token: string, userId: string): Promise<AcceptResult> {
     const tokenHash = tokenHashOrThrow(token);
     try {
       return await prisma.$transaction(async (tx) => {

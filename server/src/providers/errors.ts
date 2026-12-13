@@ -3,7 +3,8 @@
  * the agent's tools in Phase 4) can tell the user something useful instead of crashing.
  */
 
-export type ProviderName = 'nominatim' | 'openmeteo' | 'ors';
+// The language model (groq) shares the request limiter with the data services.
+export type ProviderName = 'nominatim' | 'openmeteo' | 'ors' | 'groq';
 
 export type ProviderErrorKind =
   /** No answer within the timeout. */

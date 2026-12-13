@@ -17,6 +17,18 @@ export const plainText = (maxLength: number) =>
     .max(maxLength)
     .refine((value) => !/\p{Cc}/u.test(value), 'Must not contain control characters.');
 
+/**
+ * Longer text that may span lines, such as a message to the agent: like plainText, but
+ * newlines (and tabs) are allowed. Other control characters are refused.
+ */
+export const multilineText = (maxLength: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(maxLength)
+    .refine((value) => !/[\p{Cc}--[\n\r\t]]/v.test(value), 'Must not contain control characters.');
+
 /** Currency codes the runtime knows from ISO 4217, such as "INR" or "JPY". */
 const KNOWN_CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
 

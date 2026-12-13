@@ -69,6 +69,60 @@ enum CostSource {
   @@map("cost_source")
 }
 
+enum AgentTrigger {
+  user_request
+  constraint_change
+  forecast_alert
+
+  @@map("agent_trigger")
+}
+
+enum AgentRunStatus {
+  running
+  succeeded
+  failed
+  stopped
+
+  @@map("agent_run_status")
+}
+
+// Why a run ended (D46). The status says whether it went well; this says how it ended,
+// which the evaluation counts (PLAN.md section 12, "run health").
+enum AgentStopReason {
+  // Called the finish tool.
+  finished
+  // Answered in plain text without calling a tool.
+  replied
+  step_limit
+  time_limit
+  token_limit
+  // A member pressed stop.
+  user_stop
+  // The language model service failed or refused (quota, key, outage).
+  llm_error
+  // A bug or database failure in our code.
+  internal_error
+  // Still running when the server stopped or started.
+  server_shutdown
+  server_restart
+
+  @@map("agent_stop_reason")
+}
+
+enum AgentStepKind {
+  model
+  tool
+
+  @@map("agent_step_kind")
+}
+
+enum MessageRole {
+  user
+  agent
+
+  @@map("message_role")
+}
+
 model User {
   id           String   @id @default(uuid(7)) @db.Uuid
   // Always stored trimmed and lowercased by the auth service.
@@ -77,9 +131,11 @@ model User {
   displayName  String   @map("display_name")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  ownedTrips     Trip[]       @relation("TripOwner")
+  ownedTrips     Trip[]        @relation("TripOwner")
   memberships    TripMember[]
   invitesCreated Invite[]
+  agentRuns      AgentRun[]
+  messages       TripMessage[]
 
   @@map("users")
 }
@@ -109,6 +165,8 @@ model Trip {
   invites         Invite[]
   categoryBudgets CategoryBudget[]
   plans           Plan[]
+  agentRuns       AgentRun[]
+  messages        TripMessage[]
 
   @@index([ownerId])
   @@map("trips")
@@ -228,19 +286,23 @@ model ProviderSlot {
 // rewritten by the agent (PLAN.md section 5). At most one accepted plan per trip, enforced
 // by a partial unique index in the migration.
 model Plan {
-  id         String     @id @default(uuid(7)) @db.Uuid
-  tripId     String     @map("trip_id") @db.Uuid
-  trip       Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
-  versionNo  Int        @map("version_no")
-  status     PlanStatus @default(draft)
+  id             String     @id @default(uuid(7)) @db.Uuid
+  tripId         String     @map("trip_id") @db.Uuid
+  trip           Trip       @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  versionNo      Int        @map("version_no")
+  status         PlanStatus @default(draft)
   // The validator's latest report (src/planning/validator.ts), with when it ran.
-  validation Json
-  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  validation     Json
+  // The agent run that saved this version; null for plans made by the development script.
+  createdByRunId String?    @map("created_by_run_id") @db.Uuid
+  createdByRun   AgentRun?  @relation(fields: [createdByRunId], references: [id], onDelete: SetNull)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
   items PlanItem[]
   legs  PlanLeg[]
 
   @@unique([tripId, versionNo])
+  @@index([createdByRunId])
   @@map("plans")
 }
 
@@ -288,4 +350,82 @@ model PlanLeg {
 
   @@index([planId])
   @@map("plan_legs")
+}
+
+// ---------------------------------------------------------------------------------------
+// Phase 4: the agent
+// ---------------------------------------------------------------------------------------
+
+// One run of the planning agent. At most one run per trip is `running`, enforced by a
+// partial unique index in the migration (PLAN.md section 7).
+model AgentRun {
+  id            String           @id @default(uuid(7)) @db.Uuid
+  tripId        String           @map("trip_id") @db.Uuid
+  trip          Trip             @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  // The member who started it; null for automatic runs (Phase 6) or a deleted account.
+  triggeredById String?          @map("triggered_by") @db.Uuid
+  triggeredBy   User?            @relation(fields: [triggeredById], references: [id], onDelete: SetNull)
+  trigger       AgentTrigger
+  status        AgentRunStatus   @default(running)
+  // Null while running.
+  stopReason    AgentStopReason? @map("stop_reason")
+  // Model calls that returned a reply (the step limit counts these).
+  stepsUsed     Int              @default(0) @map("steps_used")
+  inputTokens   Int              @default(0) @map("input_tokens")
+  outputTokens  Int              @default(0) @map("output_tokens")
+  // A short explanation when the run failed. Never contains prompts or member text.
+  error         String?
+  startedAt     DateTime         @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt    DateTime?        @map("finished_at") @db.Timestamptz(3)
+
+  steps    AgentStep[]
+  messages TripMessage[]
+  plans    Plan[]
+
+  @@index([tripId, startedAt])
+  @@index([triggeredById, startedAt])
+  @@index([startedAt])
+  @@map("agent_runs")
+}
+
+// What the agent did, step by step: each model reply and each tool call.
+model AgentStep {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  runId         String        @map("run_id") @db.Uuid
+  run           AgentRun      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  // From 1, across model and tool steps, in the order they happened.
+  stepNo        Int           @map("step_no")
+  kind          AgentStepKind
+  // Tool steps only.
+  toolName      String?       @map("tool_name")
+  args          Json?
+  // Tool steps: what the model was shown. Model steps: finish reason, tool calls, tokens.
+  resultSummary Json?         @map("result_summary")
+  // Model steps: the start of the model's reasoning text, trimmed (decided by the human).
+  reasoning     String?
+  ok            Boolean
+  latencyMs     Int           @map("latency_ms")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([runId, stepNo])
+  @@map("agent_steps")
+}
+
+// The trip's conversation with the agent: members' requests and the agent's summaries.
+model TripMessage {
+  id        String      @id @default(uuid(7)) @db.Uuid
+  tripId    String      @map("trip_id") @db.Uuid
+  trip      Trip        @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  // The author of a user message. Deleting the account deletes their messages (D47).
+  userId    String?     @map("user_id") @db.Uuid
+  user      User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      MessageRole
+  content   String
+  runId     String?     @map("run_id") @db.Uuid
+  run       AgentRun?   @relation(fields: [runId], references: [id], onDelete: SetNull)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([tripId, createdAt])
+  @@index([runId])
+  @@map("trip_messages")
 }

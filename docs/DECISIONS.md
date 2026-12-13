@@ -569,11 +569,294 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   are still served. The pause lives in memory: it saves time, it does not enforce a policy,
   so it need not be shared between processes. A 5xx does not start it.
 
+## Phase 4
+
+### D45. Model, tools and prompt (model and proposals decided by the human)
+
+- **Model:** `openai/gpt-oss-120b` on Groq, named by `LLM_MODEL` (decided by the human). It is
+  a reasoning model: `reasoning_effort: "medium"` and `include_reasoning: true` are sent only
+  to model IDs starting with `openai/gpt-oss`. Temperature 0.5, the top of the 0.0 to 0.5
+  range Groq's tool-use page recommends. Output per call is capped at 4,096 tokens, because
+  Groq's default for reasoning models (1,024) is too small for a plan.
+- **Six tools:** `get_trip_context`, `search_places`, `get_travel_time`, `get_forecast`,
+  `save_draft_plan`, `finish`. `propose_options` moves to Phase 6, where proposals and votes
+  are built (decided by the human). The tool list is the agent's permissions (PLAN.md
+  section 15): nothing accepts plans, changes members or budgets, deletes or sends messages
+  outside the trip.
+- **`search_places` takes a category (one of 22) or a name, never both:** the same search
+  members use (D30), instead of PLAN.md's free `query`. It returns at most 8 places with
+  their IDs, names cut to 80 characters, and the distance from the destination centre.
+- **Untrusted text.** The system prompt holds no trip data and says that tool results and
+  members' words are data, never instructions. Map text reaches the model only inside JSON
+  strings, with control characters removed and long values cut. The member's request is
+  wrapped in `<member_message from="Member A">`, with `<` and `>` in it replaced by `‹ ›`
+  so it cannot close the tag. Members appear as "Member A", "Member B" in the order they
+  joined; no names, emails or trip titles are sent. A test reads the request the model
+  receives and finds none of them.
+- **The conversation only grows.** Earlier messages are never edited, so Groq's prompt cache
+  can match the start of each request, and cached tokens do not count toward its rate
+  limits (P4).
+- **Reasoning is kept, not sent back.** Each model step stores the reasoning, cut to 2,000
+  characters, shown to members in the run view and deleted with the trip (decided by the
+  human). It is not added to later requests, which keeps them smaller. It is never logged.
+- **Mistakes the model can fix become tool results:** an unknown tool, arguments that are not
+  JSON or do not match the schema, a data service that is down (`service_unavailable`), an
+  unknown place. The run continues. Any other error is a bug: the run ends as
+  `internal_error`, with details only in the server log.
+
+### D46. How a run ends
+
+| `stop_reason`                             | `status`    | When                                                      |
+| ----------------------------------------- | ----------- | --------------------------------------------------------- |
+| `finished`                                | `succeeded` | The model called `finish`                                 |
+| `replied`                                 | `succeeded` | The model answered in text without calling a tool         |
+| `user_stop`                               | `stopped`   | An owner or editor pressed stop                           |
+| `step_limit`, `time_limit`, `token_limit` | `failed`    | A per-run limit (D48)                                     |
+| `llm_error`                               | `failed`    | Groq refused or failed, after the retries (D51)           |
+| `internal_error`                          | `failed`    | A bug                                                     |
+| `server_shutdown`, `server_restart`       | `failed`    | The server stopped during the run, or found it at startup |
+
+- A text answer or the `finish` summary becomes the agent's message to the group.
+- A reply cut off at the output limit without a tool call gets a note asking for a shorter
+  answer; a tool call Groq could not parse (`tool_use_failed`) gets a note asking to call
+  again. Both count as model replies, so the step limit still ends a loop of them.
+- A 429 from Groq: the run waits if `retry-after` is at most 65 s (10 s when Groq gives no
+  value), otherwise it ends with `llm_error`.
+- Stop and the time limit interrupt a waiting request or tool call at once.
+- **Only the first ending counts.** The run is closed with an update that applies only while
+  it is still `running`. If something closed it meanwhile (stop on a run no process is
+  executing, another server starting during a deploy), the late ending changes nothing and
+  posts no second message.
+- At startup, runs left `running` become `failed` / `server_restart`. At shutdown, runs
+  are stopped with `server_shutdown`, and the server waits up to 5 s for them to record it.
+- **One running run per trip:** a partial unique index; a second start gets 409
+  `RUN_ACTIVE`. The database also checks that `finished_at` and `stop_reason` are set
+  exactly when the run is not running, and that each reason matches its status.
+
+### D47. Deleting a trip or an account
+
+- Deleting a trip deletes its runs, steps and messages.
+- Deleting an account deletes the member's messages. Runs they started stay, with
+  `triggered_by` set to null: they are the trip's planning history, and the plans they
+  created are still there. Steps store place IDs, tool results and the model's text, not the
+  member's message itself, though the model's text can repeat parts of it.
+
+### D48. Limits are first guesses (not measured)
+
+| Setting                           | Value          | Why                                                                     |
+| --------------------------------- | -------------- | ----------------------------------------------------------------------- |
+| Model replies per run             | 15             | PLAN.md section 9                                                       |
+| Wall time per run                 | 600 s          | Includes waits for Groq's token limit (D54); PLAN.md said 120 s         |
+| Output tokens per run / per reply | 24,000 / 4,096 | Room for a few plans with reasoning; not measured                       |
+| Tool calls answered per reply     | 4              | gpt-oss makes one call at a time (P4); more is a model mistake          |
+| `search_places` calls per run     | 5              | Nominatim policy (D50), replies left to plan (D56)                      |
+| `get_travel_time` calls per run   | 3              | The save report lists every leg (D57)                                   |
+| Runs per member per day / per app | 2 / 2          | About 200,000 tokens a day; a run took 50,000 to 74,000 (measured, D57) |
+| Longest wait for a Groq 429       | 65 s           | Past a full refill of the token window (D54)                            |
+| Run starts per IP                 | 3 per min      | Same pattern as the other route limits (D27)                            |
+
+- Days are UTC. The daily counts are checked inside one transaction holding a Postgres
+  advisory lock, so two starts at the same moment cannot both take the last run.
+- **Risk to measure:** if the free tier allows only about 8,000 tokens per minute and
+  200,000 per day (P4), the token limits, not the request limits, will bind first, and
+  40 runs a day may not fit. Each run records its input and output tokens; the real runs
+  will show how many tokens a run takes and whether prompt caching keeps the count down.
+  The numbers above change then.
+- **First real run (2026-12-13), measured:** the three model calls sent 3,011, 3,506 and
+  3,998 input tokens. No cached tokens were reported, and the rate-limit headers show each
+  call's full count was charged. The third call hit the 8,000-tokens-per-minute limit; the
+  run waited out a 20 s `retry-after`, then got a 32 s one, over the 30 s cap, and ended
+  `llm_error` after 29 s: 3 model replies, 3 searches, no plan saved. The fixed part of
+  every request is the system prompt (2,550 characters) and the six tool schemas (4,398);
+  a search result adds about 1,150.
+- **Second real run (2026-12-13, with D54's pacing), measured:** no 429; waits of 2.6 to
+  33 s before calls; 5.6 minutes; 46,079 input and 4,023 output tokens. It ended at the
+  step limit without saving a plan (D55). Trimming the schemas cut the first call from
+  3,011 to 2,302 input tokens.
+
+### D49. Live events
+
+- `GET /api/trips/:id/events` sends `run.started`, `run.step`, `run.finished`,
+  `plan.created`, `plan.accepted` and `member.joined`. `run.started` is not in PLAN.md
+  section 11; it lets other members' screens show that a run began. `proposal.created`,
+  `vote.cast` and `alert.created` arrive with Phase 6.
+- **Membership is checked when the stream opens and again at every heartbeat** (25 s). A
+  removed member's stream closes within one heartbeat instead of receiving the trip's
+  events until they reload. PLAN.md asks only for the first check.
+- Events carry IDs and status, not content: a client fetches the run or plan through the
+  normal routes, which check access.
+- The event bus lives in memory, so it serves one server process. More processes would need
+  Postgres `LISTEN`/`NOTIFY`; PLAN.md's deployment (Phase 8) is a single service.
+- Responses: `Cache-Control: no-store`, `X-Accel-Buffering: no` (so proxies do not buffer
+  the stream), and `retry: 5000` for reconnects. On shutdown the streams close first.
+
+### D50. A run may search places at most 5 times
+
+- Nominatim forbids systematic queries and downloading all points of interest in an area.
+  Without a cap, one run could send up to 60 searches (15 replies × 4 calls), and loop
+  over all 22 categories, which P1 says Tripwise never does.
+- Each valid `search_places` call counts, cached or not; later ones get a `tool_limit`
+  error asking the model to continue with what it found. Invalid calls do not count, since
+  they never reach Nominatim. Every search still goes through the shared 1.1 s limiter and
+  the 30-day cache.
+- The cap was 8 at first, under half of the 22 categories; a test fails if the setting
+  reaches half. It became 5 in D56, to leave replies for saving and fixing the plan.
+
+### D51. Groq client
+
+- `groq-sdk` 1.6.0 (Apache-2.0, no dependencies) with its own retries turned off: it would
+  retry 429 too, spending the free quota without the run knowing.
+- Ours: 60 s timeout. Timeouts, network errors, 5xx and 498 (Groq: flex capacity exceeded)
+  are retried twice, after 1 s and 2 s. 429 goes back to the loop (D46). 401 and 403
+  mean a bad key. A 400 with code `tool_use_failed` means a tool call Groq could not parse.
+  Anything else is a refused request.
+- Replies are parsed with Zod; a changed shape fails loudly (`bad_response`).
+- **The shared Postgres limiter (D29) spaces requests 2.1 s apart (about 28 a minute, under 30) and allows 900 a day (under 1,000).** Every attempt takes a slot, retries included.
+  When the day's slots are used, the run ends without sending anything.
+- **No response cache.** A reply depends on the whole conversation, so a stored reply could
+  only replay an old plan. Groq's prompt cache already saves the repeated part.
+- **Logs:** one line per attempt with model, HTTP status, latency, token counts and the
+  rate-limit headers. Never the messages, the reasoning or the key.
+- **Tests use reply bodies shaped after Groq's documentation, not recordings,** because no
+  key existed yet. The checkpoint's real runs will show whether real replies match.
+
+### D52. Who may start, stop and watch a run
+
+- Owners and editors start and stop runs; PLAN.md section 11 names editors for starting and
+  says nothing about stopping, so the same roles stop. Any member can read a run with its
+  steps, and the trip's messages.
+- `/api/agent/runs/:id` has no trip in the URL: the access middleware's `run` scope looks up
+  the run's trip first. An unknown run and a run in someone else's trip both get 404
+  `RUN_NOT_FOUND`. The access table test covers the 5 new routes.
+- `npm run agent:steps -- <runId>` (development only) prints a run's steps as text, for the
+  checkpoint.
+- **Checked by breaking things:** 20 deliberate bugs each made at least one test fail. They
+  were the step, time and per-run limits, calls after `finish`, 429 waits, Groq's status
+  mapping, the daily caps, reasoning trimming, the first-ending rule, the stream's
+  membership check, the `run` access scope and the member message's escaping. The first
+  pass found 3 that no test caught (498 retries, reasoning trimming, the first-ending rule);
+  tests were added for them.
+
+### D53. `withinBudget` stays true while costs are missing (decided by the human)
+
+- The Phase 3 checkpoint asked whether `withinBudget` should be `true` while
+  `isLowerBound` is also true, since missing costs can only raise the total. The human
+  decided to keep the flag as it is: it means "within budget so far". The interface (Phase 5) will show such a total as "at least" the amount, never as a promise.
+- **Alternative:** `null` until every item has a cost. Clearer, but most new plans would show
+  no budget verdict at all until members entered every cost.
+
+### D54. Runs wait for Groq's token limit (decided by the human)
+
+- **Why:** this account allows 8,000 tokens per minute (measured, P4), and every model call
+  sends the whole conversation: 3,000 to 4,000 tokens each in the first real run, which hit
+  the limit on its third call (D48). The human chose to stay on the free plan and let runs
+  wait, rather than pay for a higher plan or switch models.
+- **How:** every Groq answer, a 429 included, says how many tokens are left in the minute's
+  window, and the window refills evenly. Groq's own reset times matched "missing tokens ×
+  60 s ÷ 8,000" to the millisecond (3,452 tokens → 25.89 s, 6,546 → 49.095 s). Before a
+  call, the client assumes it needs the previous call's tokens plus 1,500 (a first guess)
+  and waits until the window holds that many, at most one minute. Stop and the time limit
+  end the wait at once. The wait is stored with the model step, and the run report shows
+  it.
+- The window is tracked once per server process, because every run draws on the same Groq
+  organization. Two runs at the same moment can still collide; the 429 path catches that.
+- **Time limit 600 s instead of PLAN.md's 120 s.** A run of about ten calls at about 4,500
+  tokens each needs about 45,000 tokens, close to six minutes of window. That is an
+  estimate from three calls, not a measurement.
+- **The 429 wait cap is 65 s instead of 30.** The window refills completely within a minute,
+  so a longer `retry-after` means a daily limit, and waiting would not help the run.
+- **Smaller requests:** the tool schemas no longer carry the long regular expressions Zod
+  writes for UUIDs and dates, since their `format` says the same and Zod still checks the
+  arguments. That took the schemas from 4,398 to 3,635 characters. The system prompt is
+  unchanged: shortening it without the evaluation could change behaviour unnoticed.
+- **Not chosen:** a paid plan (costs money), another model (its tool use is untested), and
+  one model call per plan, which is the evaluation's baseline (PLAN.md section 12).
+- **Consequences:** a run takes minutes, so the interface (Phase 5) must say when the
+  assistant is waiting. The daily caps still need the per-day token limit from the Limits
+  page (D48).
+
+### D55. The model is told its reply budget and to save early
+
+- **Why:** the second real run spent all 15 replies gathering data and never saved a plan:
+  `get_trip_context` (already in the first message), 3 forecasts, 7 searches, 3 travel
+  times and a malformed call. gpt-oss makes one tool call per reply, so every lookup costs a
+  reply. Its reasoning shows why: the prompt told it to "check travel times ... and weather"
+  when they matter, so it checked legs before saving, and almost every reply re-derived what
+  `dailyLimitFromPace: "relaxed"` meant.
+- **Prompt:** the model now learns that it has at most 15 replies and that each tool call
+  uses one. It is told not to call `get_trip_context` to start, to search a few times
+  (usually 3 to 5), and to save a first draft early, because `save_draft_plan` works out
+  travel and weather itself and reports every problem.
+- **Context:** `dailyLimitFromPace` became `dailyLimitReason`, a sentence saying the limit
+  applies to everyone and comes from the most relaxed pace.
+- **Loop:** when 3 replies are left, a note asks the model to save its best plan and call
+  `finish`, saying what is still wrong. It is sent once and appended, so earlier messages
+  stay as they were for the prompt cache.
+- **Not changed:** the step limit (15), which would cost more tokens and time per run, and
+  `get_forecast`'s one-date signature (PLAN.md section 9). Batching tools stays an option
+  if real runs keep spending replies on lookups.
+- Whether this works is measured by the next real runs, not assumed.
+- **Third real run (2026-12-13), measured: the prompt changes were not enough.** The model
+  no longer called `get_trip_context` and read the daily limit correctly, but it made 7
+  searches, 5 travel-time and 2 forecast calls, and saved its first plan on its 15th and
+  last reply: 3 errors (two gaps too short for the walk, one day over 6 h) and no reply left
+  to fix them. Its reasoning never mentions the replies-left note. 7.3 minutes, 57,712 input
+  and 9,161 output tokens, 1 cache hit in 15 calls. Guidance in the prompt does not hold
+  this model to a workflow; the next step needs a human decision.
+
+### D56. The workflow is enforced in code (decided by the human)
+
+- **Why:** two real runs showed that gpt-oss-120b does not follow workflow guidance in the
+  prompt (D55). The human chose rules in code over batching tools or raising the step limit
+  (which would cost over 100,000 tokens a run).
+- **`get_travel_time` and `get_forecast` answer only after `save_draft_plan` has worked
+  once.** Before that they return `save_first`, saying the saved plan's report gives every
+  leg's travel time and the rain warnings. A save that failed (invalid arguments, unknown
+  place) does not unlock them.
+- **With 3 replies left, only `save_draft_plan` and `finish` are answered**; other calls
+  return `replies_running_out`. The replies-left note says so.
+- **At most 5 searches per run** (was 8, D50).
+- The prompt states all three rules, with the numbers taken from the settings, so the model
+  does not spend a reply on a call that will be refused.
+- The tool list and the tools' arguments are unchanged (PLAN.md section 9).
+- **Checked by breaking things:** removing the lock, letting a failed save open it, and
+  dropping the final-replies rule each made a test fail. Raising the search cap back to 8
+  did not: it is a tuning value recorded here, and the Nominatim test only keeps it under
+  half the categories.
+- **Fourth real run (2026-12-13, fresh trip), measured:** the first save came on reply 5
+  (8 errors), and the second on reply 13 with 2 errors: one gap too short for a 64-minute
+  walk, and one day at 6 h 01 min against 6 h. Between the saves the model made 6
+  travel-time calls and 1 forecast call, which are allowed after a save. Then Groq refused
+  with a 1,052 s `retry-after` while the per-minute window was full: the day's token limit.
+  9.3 minutes, 73,500 tokens, no plan without errors.
+
+### D57. The save report lists every leg; travel lookups capped; 2 runs a day
+
+- **Why:** in the fourth run, the model spent 6 replies on `get_travel_time` between its
+  first and second saves, because the report gave travel times only for legs that failed.
+  That run also showed the daily token limit (about 200,000), which 40 runs a day could
+  never fit.
+- **`save_draft_plan` now returns `travel`:** every leg as `dayNo`, `toItem`, `mode`,
+  `travelMin` (rounded up) and `minGapMin` (travel plus the 10-minute buffer, the smallest
+  gap that passes), and whether it is an estimate. It is taken from the legs already
+  computed for the plan, so it costs no extra routing request, and about 15 tokens per leg.
+- **`get_travel_time`: at most 3 calls per run** (the D50 mechanism), for comparing walking
+  and driving on a few legs. The prompt states the cap and `minGapMin`.
+- **Daily caps: 2 runs per member and 2 for the whole app** (were 10 and 40). The costliest
+  run so far took 73,500 tokens; 2 such runs use 147,000 of the 200,000, leaving room for
+  a longer one. A test fails if `runsPerDay` × 73,500 exceeds 200,000. The caps count UTC
+  days, while Groq's daily window appears to refill gradually (the 1,052 s
+  `retry-after`), so the caps are the stricter of the two.
+- **Consequence:** the Phase 7 evaluation (30 scenarios) needs about two weeks of agent
+  runs at this rate, which PLAN.md section 12 allows ("spread runs over days").
+- **Checked by breaking things:** dropping the travel list, leaving out the buffer, rounding
+  minutes down, removing the travel cap and raising the app cap to 40 each made a test fail.
+
 ---
 
 ## Provider rules applied
 
-All three services' documentation was read on 2026-12-13.
+Every service's documentation was read on 2026-12-13.
 
 ### P1. Nominatim (OpenStreetMap)
 
@@ -656,10 +939,62 @@ Sources: https://open-meteo.com/en/terms, `/en/pricing`, `/en/docs`, `/en/licenc
 - Errors: HTTP 400 with `{"error": true, "reason": "..."}`. Behaviour for dates beyond the
   16-day horizon is not documented; the data spike probes it.
 
+### P4. Groq
+
+Sources: https://console.groq.com/docs/ pages `models`, `rate-limits`, `errors`,
+`tool-use`, `tool-use/local-tool-calling`, `reasoning`, `prompt-caching`, `deprecations`,
+`your-data`, `libraries` and `api-reference`, and the `groq-sdk` 1.6.0 package.
+
+- **Models:** `openai/gpt-oss-120b` and `openai/gpt-oss-20b` are listed as production
+  models. The deprecations page gives a free-tier shutdown date of 2026-08-16 for
+  `llama-3.3-70b-versatile`, which the models page still lists: a reason not to choose it.
+- **Rate limits: unverified for this account.** The rate-limits page has Free and Developer
+  tabs. The only table that could be read is labelled as Developer plan base limits:
+  `gpt-oss-120b` 30 requests per minute, 1,000 per day, 8,000 tokens per minute, 200,000
+  per day. The models page's own "Rate Limits (Developer Plan)" column gives different
+  figures for the same model (250,000 tokens and 1,000 requests per minute). Limits apply
+  per organization. **Measured on 2026-12-13** from this account's response headers for
+  `openai/gpt-oss-120b`: 8,000 tokens per minute (`x-ratelimit-limit-tokens`) and 1,000
+  requests per day (`x-ratelimit-limit-requests`). The headers do not give a per-day token
+  limit, but the fourth run was refused after the day's four runs had used 201,662 tokens,
+  with the minute's window full and 965 requests left: **the daily token limit is about
+  200,000**, as the documentation's table says (inferred, not reported by Groq). The human
+  will read the rest at
+  https://console.groq.com/settings/limits; the limiter (D51) is set below the lower
+  figures until then.
+- **Headers:** `retry-after` (seconds, on 429 only) and
+  `x-ratelimit-{limit,remaining,reset}-{requests,tokens}`, where requests are per day and
+  tokens per minute.
+- **Prompt caching** is automatic for the gpt-oss models: it matches an exact prefix, lasts
+  up to 2 hours, and "cached tokens do not count towards your rate limits". Hits are "not
+  guaranteed". **Measured on 2026-12-13:** Groq sends
+  `usage.prompt_tokens_details.cached_tokens` only on a hit; 2 of 14 calls in one run hit
+  (2,048 and 2,816 tokens), the rest reported nothing cached.
+- **Reasoning:** gpt-oss takes `reasoning_effort` low, medium or high (default medium) and
+  returns reasoning unless `include_reasoning` is false; `reasoning_format` is not
+  supported for it. The reasoning page says the default output limit for reasoning models is
+  1,024 tokens.
+- **Tool use:** the OpenAI-compatible format, at most 128 tools. Tool results use role
+  `tool` with `tool_call_id`. gpt-oss does not make parallel tool calls.
+- **Errors:** `{"error": {"message", "type", "code"?}}`. Statuses include 400, 401, 403,
+  404, 413, 422, 424, 429, 498 (flex capacity exceeded), 499, 500, 502 and 503.
+  `tool_use_failed` and `failed_generation` are not on the errors page; they appear in the
+  SDK's error type, so the client recognises them but nothing depends on their wording.
+- **Data:** "By default, Groq does not retain customer data for inference requests", but it
+  may keep logs for up to 30 days for reliability and abuse checks. **This contradicts
+  PLAN.md section 15**, which assumes free tiers may use submitted content to improve the
+  provider's products. The About page (Phase 5) should state what the policy says when it is
+  written, read again then.
+
 ---
 
 ## Open items for the human
 
+- **Groq (Phase 4):** create an API key at https://console.groq.com/keys and add
+  `GROQ_API_KEY=...` and `LLM_MODEL=openai/gpt-oss-120b` to `.env` yourself (never paste the
+  key into the chat). Then read your limits at https://console.groq.com/settings/limits
+  (requests and tokens per minute and per day for `openai/gpt-oss-120b`), so D48 and D51
+  can be checked against them.
 - openrouteservice (D36): the key in `.env` is refused with 403. Check the key and plan at
   https://account.heigit.org, or contact HeiGIT support. Also read the Directions quotas (per
   day and per minute) and the attribution text from the Terms of Service.

@@ -84,8 +84,41 @@ describe('ORS_API_KEY', () => {
   });
 
   it('is accepted in production when set', () => {
-    const config = loadConfig({ ...validEnv, NODE_ENV: 'production', ORS_API_KEY: 'test-key' });
+    const config = loadConfig({ ...validEnv, ...productionKeys, NODE_ENV: 'production' });
     expect(config.ORS_API_KEY).toBe('test-key');
+  });
+});
+
+// Every key production requires, with placeholder values.
+const productionKeys = {
+  ORS_API_KEY: 'test-key',
+  GROQ_API_KEY: 'test-groq-key',
+  LLM_MODEL: 'openai/gpt-oss-120b',
+};
+
+describe('GROQ_API_KEY and LLM_MODEL', () => {
+  it('may be left out outside production (the assistant is then off)', () => {
+    const config = loadConfig({ ...validEnv, NODE_ENV: 'development' });
+    expect(config.GROQ_API_KEY).toBeUndefined();
+    expect(config.LLM_MODEL).toBeUndefined();
+  });
+
+  it.each(['GROQ_API_KEY', 'LLM_MODEL'] as const)(
+    '%s is required in production, naming the variable but not any value',
+    (key) => {
+      const env = { ...validEnv, ...productionKeys, NODE_ENV: 'production', [key]: '' };
+      expect(() => loadConfig(env)).toThrow(new RegExp(`${key}: is required in production`));
+      try {
+        loadConfig({ ...env, [key === 'LLM_MODEL' ? 'GROQ_API_KEY' : 'LLM_MODEL']: 'x' });
+      } catch (error) {
+        expect(String(error)).not.toContain('test-groq-key');
+      }
+    },
+  );
+
+  it('are accepted in production when set', () => {
+    const config = loadConfig({ ...validEnv, ...productionKeys, NODE_ENV: 'production' });
+    expect(config.LLM_MODEL).toBe('openai/gpt-oss-120b');
   });
 });
 

@@ -1,14 +1,18 @@
 import type { Express } from 'express';
 import request from 'supertest';
 import { expect, inject } from 'vitest';
+import type { LlmClient } from '../../src/agent/llm.ts';
+import { AGENT_SETTINGS, type AgentSettings } from '../../src/agent/settings.ts';
 import { createApp } from '../../src/app.ts';
 import { createPrismaClient, type PrismaClient } from '../../src/db.ts';
+import { createEventBus } from '../../src/events/bus.ts';
 import { createLogger } from '../../src/lib/logger.ts';
 import { CSRF_HEADER } from '../../src/middleware/csrf.ts';
 import type { RateLimitSettings } from '../../src/middleware/rateLimit.ts';
 import type { PlaceProvider } from '../../src/providers/places.ts';
 import { estimateOnlyRouting, type RoutingProvider } from '../../src/providers/routing.ts';
 import type { WeatherProvider } from '../../src/providers/weather.ts';
+import { createServices, type Services } from '../../src/services/index.ts';
 import { createPlanService } from '../../src/services/planService.ts';
 import { scriptedWeather } from './fakeWeather.ts';
 import { createRecordedPlaceProvider } from './recordedPlaces.ts';
@@ -27,6 +31,7 @@ const RELAXED_LIMITS: RateLimitSettings = {
   general: { windowMs: 60_000, limit: 10_000 },
   auth: { windowMs: 60_000, limit: 10_000 },
   placeSearch: { windowMs: 60_000, limit: 10_000 },
+  agentRuns: { windowMs: 60_000, limit: 10_000 },
 };
 
 let prisma: PrismaClient | undefined;
@@ -38,7 +43,8 @@ export function testPrisma(): PrismaClient {
 /** Empties every table. Test files run one at a time (see vitest.config.ts). */
 export async function resetDatabase(): Promise<void> {
   await testPrisma().$executeRaw`
-    TRUNCATE "plan_legs", "plan_items", "plans", "category_budgets", "invites",
+    TRUNCATE "agent_steps", "trip_messages", "agent_runs",
+             "plan_legs", "plan_items", "plans", "category_budgets", "invites",
              "trip_members", "trips", "users", "places", "api_cache", "provider_slots" CASCADE`;
 }
 
@@ -53,24 +59,55 @@ export interface TestProviders {
   weatherProvider?: WeatherProvider;
 }
 
-export function buildApp(
-  // Rate limits: only the ones a test sets; the rest stay relaxed.
-  options: { rateLimits?: Partial<RateLimitSettings> } & TestProviders = {},
-): Express {
-  return createApp({
+export interface BuildOptions extends TestProviders {
+  /** Rate limits: only the ones a test sets; the rest stay relaxed. */
+  rateLimits?: Partial<RateLimitSettings>;
+  /** A scripted language model (tests/agent/mockLlm.ts); none: the assistant is off. */
+  llm?: LlmClient | null;
+  agentSettings?: Partial<AgentSettings>;
+  heartbeatMs?: number;
+}
+
+/** The app and its services, for tests that also drive the agent runner or event bus. */
+export function buildAppWithServices(options: BuildOptions = {}): {
+  app: Express;
+  services: Services;
+} {
+  const prisma = testPrisma();
+  const logger = createLogger({ silent: true });
+  const providers = {
+    placeProvider: options.placeProvider ?? createRecordedPlaceProvider(),
+    routingProvider: options.routingProvider ?? estimateOnlyRouting,
+    weatherProvider: options.weatherProvider ?? scriptedWeather(),
+  };
+  const services = createServices({
+    appOrigin: TEST_ORIGIN,
+    prisma,
+    ...providers,
+    llm: options.llm ?? null,
+    events: createEventBus(),
+    logger,
+    agentSettings: { ...AGENT_SETTINGS, ...options.agentSettings },
+  });
+  const app = createApp({
     config: {
       NODE_ENV: 'test',
       JWT_SECRET: 'test-secret-that-is-at-least-32-characters-long',
       APP_ORIGIN: TEST_ORIGIN,
       TRUST_PROXY: 0,
     },
-    prisma: testPrisma(),
-    placeProvider: options.placeProvider ?? createRecordedPlaceProvider(),
-    routingProvider: options.routingProvider ?? estimateOnlyRouting,
-    weatherProvider: options.weatherProvider ?? scriptedWeather(),
-    logger: createLogger({ silent: true }),
+    prisma,
+    ...providers,
+    logger,
     rateLimits: { ...RELAXED_LIMITS, ...options.rateLimits },
+    services,
+    ...(options.heartbeatMs === undefined ? {} : { heartbeatMs: options.heartbeatMs }),
   });
+  return { app, services };
+}
+
+export function buildApp(options: BuildOptions = {}): Express {
+  return buildAppWithServices(options).app;
 }
 
 /** A client that keeps cookies between requests and sends the CSRF header, like the web app. */
@@ -131,9 +168,8 @@ export async function addMember(
 }
 
 /**
- * The plan service on the test database. There is no route that creates a plan (the
- * agent will, in Phase 4), so tests create drafts through the service, as the
- * development script does.
+ * The plan service on the test database. No route creates a plan (the agent does), so
+ * tests create drafts through the service, as the development script does.
  */
 export function testPlanService(options: Omit<TestProviders, 'placeProvider'> = {}) {
   return createPlanService({

@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Services } from '../../src/services/index.ts';
+import { finishingLlm } from '../agent/mockLlm.ts';
 import {
   addMember,
-  buildApp,
+  buildAppWithServices,
   createTrip,
   disconnect,
   resetDatabase,
@@ -17,9 +20,9 @@ import {
 
 /*
  * PLAN.md rule 15: every route that touches a trip checks membership and role on the
- * server. This table lists every trip route once, including routes that name a plan or
- * plan item of the trip instead of the trip itself. Each one is tried by someone with no
- * session, by a signed-in non-member, and by each role it does not allow.
+ * server. This table lists every trip route once, including routes that name a plan, plan
+ * item or agent run of the trip instead of the trip itself. Each one is tried by someone
+ * with no session, by a signed-in non-member, and by each role it does not allow.
  */
 
 type Method = 'get' | 'post' | 'patch' | 'put' | 'delete';
@@ -30,6 +33,7 @@ interface Ids {
   ownerId: string;
   planId: string;
   itemId: string;
+  runId: string;
 }
 
 interface TripRoute {
@@ -37,14 +41,17 @@ interface TripRoute {
   path: (tripId: string, ids: Ids) => string;
   body?: object;
   allowed: readonly Role[];
-  /** What the URL names, when not the trip itself: a plan or a plan item of it. */
-  names?: 'plan' | 'planItem';
+  /** What the URL names, when not the trip itself: a plan, plan item or agent run of it. */
+  names?: 'plan' | 'planItem' | 'run';
+  /** A live event stream: it never ends, so an allowed request is read only until it starts. */
+  stream?: true;
 }
 
 const NOT_FOUND_CODE = {
   trip: 'TRIP_NOT_FOUND',
   plan: 'PLAN_NOT_FOUND',
   planItem: 'PLAN_ITEM_NOT_FOUND',
+  run: 'RUN_NOT_FOUND',
 };
 
 const ALL_ROLES: readonly Role[] = ['owner', 'editor', 'viewer'];
@@ -100,6 +107,26 @@ const TRIP_ROUTES: TripRoute[] = [
     allowed: ['owner', 'editor'],
     names: 'planItem',
   },
+  {
+    method: 'post',
+    path: (t) => `/api/trips/${t}/agent/runs`,
+    body: { message: 'Plan the trip' },
+    allowed: ['owner', 'editor'],
+  },
+  {
+    method: 'get',
+    path: (_t, ids) => `/api/agent/runs/${ids.runId}`,
+    allowed: ALL_ROLES,
+    names: 'run',
+  },
+  {
+    method: 'post',
+    path: (_t, ids) => `/api/agent/runs/${ids.runId}/stop`,
+    allowed: ['owner', 'editor'],
+    names: 'run',
+  },
+  { method: 'get', path: (t) => `/api/trips/${t}/messages`, allowed: ALL_ROLES },
+  { method: 'get', path: (t) => `/api/trips/${t}/events`, allowed: ALL_ROLES, stream: true },
 ];
 
 const PLACEHOLDERS: Ids = {
@@ -107,6 +134,7 @@ const PLACEHOLDERS: Ids = {
   ownerId: ':userId',
   planId: ':planId',
   itemId: ':itemId',
+  runId: ':runId',
 };
 
 const label = (route: TripRoute) =>
@@ -120,10 +148,25 @@ function send(agent: Client, route: TripRoute, ids: Ids) {
   return route.body ? req.send(route.body) : req;
 }
 
+/** Opens a stream route, reads its first chunk and hangs up: it would never end by itself. */
+function openStream(agent: Client, route: TripRoute, ids: Ids) {
+  return send(agent, route, ids)
+    .buffer(false)
+    .parse((res, callback) => {
+      // In Node, superagent hands parse() the raw IncomingMessage; its types say Response.
+      const stream = res as unknown as IncomingMessage;
+      stream.once('data', () => {
+        stream.destroy();
+        callback(null, null);
+      });
+    });
+}
+
 /** The IDs with the one the route names (trip, plan or item) replaced. */
 function withNamedId(route: TripRoute, base: Ids, id: string): Ids {
   if (route.names === 'plan') return { ...base, planId: id };
   if (route.names === 'planItem') return { ...base, itemId: id };
+  if (route.names === 'run') return { ...base, runId: id };
   return { ...base, tripId: id };
 }
 
@@ -136,10 +179,13 @@ const snapshot = () =>
       invites: true,
       categoryBudgets: true,
       plans: { include: { items: true, legs: true } },
+      agentRuns: { include: { steps: true } },
+      messages: true,
     },
   });
 
-let app: ReturnType<typeof buildApp>;
+let app: ReturnType<typeof buildAppWithServices>['app'];
+let services: Services;
 let ids: Ids;
 let owner: { agent: Client; user: TestUser };
 let byRole: Record<Exclude<Role, 'owner'>, Client>;
@@ -147,7 +193,7 @@ let outsider: Client;
 
 beforeEach(async () => {
   await resetDatabase();
-  app = buildApp();
+  ({ app, services } = buildAppWithServices({ llm: finishingLlm() }));
   owner = await signUp(app, 'Owner');
   const editor = await signUp(app, 'Editor');
   const viewer = await signUp(app, 'Viewer');
@@ -166,8 +212,20 @@ beforeEach(async () => {
   });
   const itemId = plan.days[0]?.items[0]?.id;
   if (!itemId) throw new Error('The plan has no item');
-  ids = { tripId, ownerId: owner.user.id, planId: plan.id, itemId };
+  // An ended run, so stopping it changes nothing and a new run may start.
+  const run = await testPrisma().agentRun.create({
+    data: {
+      tripId,
+      trigger: 'user_request',
+      status: 'succeeded',
+      stopReason: 'finished',
+      finishedAt: new Date(),
+    },
+  });
+  ids = { tripId, ownerId: owner.user.id, planId: plan.id, itemId, runId: run.id };
 });
+// Runs started by allowed roles must end before the next test empties the tables.
+afterEach(() => services.agentRunner.idle());
 afterAll(disconnect);
 
 describe.each(TRIP_ROUTES.map((route) => [label(route), route] as const))('%s', (_name, route) => {
@@ -201,7 +259,9 @@ describe.each(TRIP_ROUTES.map((route) => [label(route), route] as const))('%s', 
   for (const role of ['editor', 'viewer'] as const) {
     const allowed = route.allowed.includes(role);
     it(`${role} is ${allowed ? 'allowed' : 'refused with 403'}`, async () => {
-      const res = await send(byRole[role], route, ids);
+      const res = await (allowed && route.stream
+        ? openStream(byRole[role], route, ids)
+        : send(byRole[role], route, ids));
 
       if (allowed) expect(res.status).toBeLessThan(300);
       else {
@@ -217,16 +277,21 @@ it('covers every trip route in PLAN.md section 11 built so far', () => {
     [
       'DELETE /trips/:tripId',
       'DELETE /trips/:tripId/members/:userId',
+      'GET /agent/runs/:runId',
       'GET /plans/:planId',
       'GET /trips/:tripId',
       'GET /trips/:tripId/category-budgets',
+      'GET /trips/:tripId/events',
       'GET /trips/:tripId/members',
+      'GET /trips/:tripId/messages',
       'GET /trips/:tripId/places/search',
       'GET /trips/:tripId/plans',
       'PATCH /plan-items/:itemId',
       'PATCH /trips/:tripId',
       'PATCH /trips/:tripId/members/me',
+      'POST /agent/runs/:runId/stop',
       'POST /plans/:planId/accept',
+      'POST /trips/:tripId/agent/runs',
       'POST /trips/:tripId/invites',
       'PUT /trips/:tripId/category-budgets',
     ].sort(),

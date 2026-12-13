@@ -20,12 +20,15 @@ export interface RateLimitSettings {
   auth: LimitSetting;
   /** Place search: each uncached search uses a Nominatim request (1 per second, app-wide). */
   placeSearch: LimitSetting;
+  /** Starting agent runs: each one spends the free language model quota (D48). */
+  agentRuns: LimitSetting;
 }
 
 export const DEFAULT_RATE_LIMITS: RateLimitSettings = {
   general: { windowMs: 15 * 60 * 1000, limit: 300 },
   auth: { windowMs: 15 * 60 * 1000, limit: 10 },
   placeSearch: { windowMs: 60 * 1000, limit: 10 },
+  agentRuns: { windowMs: 60 * 1000, limit: 3 },
 };
 
 export function createRateLimiter(setting: LimitSetting): RequestHandler {

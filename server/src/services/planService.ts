@@ -2,6 +2,7 @@ import type { PrismaClient } from '../db.ts';
 import { formatDateOnly } from '../domain/dates.ts';
 import type { LatLon } from '../domain/geo.ts';
 import { formatMoney } from '../domain/money.ts';
+import { noEvents, type EventBus } from '../events/bus.ts';
 import type { PlanStatus } from '../generated/prisma/enums.ts';
 import { AppError } from '../http/errors.ts';
 import { formatClockTime, parseClockTime } from '../planning/clock.ts';
@@ -101,9 +102,12 @@ export function createPlanService(deps: {
   prisma: PrismaClient;
   routing: RoutingProvider;
   weather: WeatherProvider;
+  /** Tells the trip's open pages about new and accepted plans. */
+  events?: Pick<EventBus, 'publish'>;
   now?: () => Date;
 }) {
   const { prisma, routing, weather } = deps;
+  const events = deps.events ?? noEvents;
   const now = deps.now ?? (() => new Date());
 
   /** The trip-level facts: dates, destination, members' budgets and paces, category budgets. */
@@ -200,7 +204,11 @@ export function createPlanService(deps: {
    * looks up travel legs and forecasts, then stores the plan with its validation report.
    * A plan with validation errors is saved too: the report says what to fix.
    */
-  async function createDraftPlan(tripId: string, draft: DraftPlan): Promise<PlanView> {
+  async function createDraftPlan(
+    tripId: string,
+    draft: DraftPlan,
+    options: { createdByRunId?: string } = {},
+  ): Promise<PlanView> {
     const facts = await tripFacts(prisma, tripId);
 
     const placeIds = [
@@ -252,7 +260,12 @@ export function createPlanService(deps: {
       });
       // The report needs the items' IDs, so it is written once they exist (same transaction).
       const plan = await tx.plan.create({
-        data: { tripId, versionNo: (latest?.versionNo ?? 0) + 1, validation: {} },
+        data: {
+          tripId,
+          versionNo: (latest?.versionNo ?? 0) + 1,
+          validation: {},
+          createdByRunId: options.createdByRunId ?? null,
+        },
       });
       const items = await tx.planItem.createManyAndReturn({
         data: stops.map((stop) => ({
@@ -291,7 +304,12 @@ export function createPlanService(deps: {
       });
       return plan.id;
     });
-    return getPlan(planId);
+    const view = await getPlan(planId);
+    events.publish(tripId, {
+      type: 'plan.created',
+      data: { planId, versionNo: view.versionNo, runId: options.createdByRunId ?? null },
+    });
+    return view;
   }
 
   async function listPlans(tripId: string): Promise<PlanSummary[]> {
@@ -456,7 +474,12 @@ export function createPlanService(deps: {
         },
       );
     }
-    return getPlan(planId);
+    const view = await getPlan(planId);
+    events.publish(view.tripId, {
+      type: 'plan.accepted',
+      data: { planId, versionNo: view.versionNo },
+    });
+    return view;
   }
 
   return { createDraftPlan, listPlans, getPlan, updateItem, acceptPlan };

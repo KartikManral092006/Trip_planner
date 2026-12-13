@@ -35,13 +35,20 @@ const envSchema = z
     // Required in production (below). Elsewhere it may be left out: travel times are then
     // straight-line estimates, and tests never call the service anyway.
     ORS_API_KEY: optionalNonEmpty,
+    // The planning assistant's language model (Groq). Without both, the assistant is off
+    // and starting a run answers 503; required in production (below).
     GROQ_API_KEY: optionalNonEmpty,
+    // A Groq model ID, such as "openai/gpt-oss-120b" (chosen by the human, D45).
     LLM_MODEL: optionalNonEmpty,
   })
   .superRefine((env, ctx) => {
-    // A deployed app must not quietly fall back to estimates for every travel time.
-    if (env.NODE_ENV === 'production' && env.ORS_API_KEY === undefined) {
-      ctx.addIssue({ code: 'custom', path: ['ORS_API_KEY'], message: 'is required in production' });
+    if (env.NODE_ENV !== 'production') return;
+    // A deployed app must not quietly fall back to estimates for every travel time, or
+    // run without its assistant.
+    for (const key of ['ORS_API_KEY', 'GROQ_API_KEY', 'LLM_MODEL'] as const) {
+      if (env[key] === undefined) {
+        ctx.addIssue({ code: 'custom', path: [key], message: 'is required in production' });
+      }
     }
   });
 

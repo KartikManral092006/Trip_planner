@@ -28,3 +28,4 @@ export const tripNotFound = () => new AppError(404, 'TRIP_NOT_FOUND', 'Trip not 
 export const planNotFound = () => new AppError(404, 'PLAN_NOT_FOUND', 'Plan not found.');
 export const planItemNotFound = () =>
   new AppError(404, 'PLAN_ITEM_NOT_FOUND', 'Plan item not found.');
+export const runNotFound = () => new AppError(404, 'RUN_NOT_FOUND', 'Assistant run not found.');
