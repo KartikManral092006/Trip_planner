@@ -1,0 +1,115 @@
+{
+  "why": "Waterfalls near Rishikesh, searched in the grown box (data spike proposal 4).",
+  "recordedAt": "2026-12-13T10:11:49.237Z",
+  "request": {
+    "path": "/search",
+    "params": {
+      "q": "[waterfall]",
+      "format": "jsonv2",
+      "viewbox": "78.18766072153439,30.19858573637245,78.39557787846563,30.018721663627545",
+      "bounded": "1",
+      "limit": "20",
+      "namedetails": "1",
+      "accept-language": "en"
+    }
+  },
+  "response": [
+    {
+      "lat": "30.1494181",
+      "lon": "78.3156221",
+      "name": "Secret Waterfall",
+      "type": "waterfall",
+      "osm_id": 6388582588,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "waterway",
+      "osm_type": "node",
+      "place_id": 244348433,
+      "importance": 0.1333726840619516,
+      "place_rank": 20,
+      "addresstype": "waterfall",
+      "boundingbox": [
+        "30.1493681",
+        "30.1494681",
+        "78.3155721",
+        "78.3156721"
+      ],
+      "namedetails": {
+        "name": "Secret Waterfall"
+      },
+      "display_name": "Secret Waterfall, Narendra Nagar, Tehri Garhwal, Uttarakhand, 249137, India"
+    },
+    {
+      "lat": "30.1430763",
+      "lon": "78.3405769",
+      "name": "Neer Gahr Waterfall",
+      "type": "waterfall",
+      "osm_id": 5050016221,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "waterway",
+      "osm_type": "node",
+      "place_id": 243875297,
+      "importance": 0.13337083466849772,
+      "place_rank": 20,
+      "addresstype": "waterfall",
+      "boundingbox": [
+        "30.1430263",
+        "30.1431263",
+        "78.3405269",
+        "78.3406269"
+      ],
+      "namedetails": {
+        "name": "Neer Gahr Waterfall",
+        "name:en": "Neer Gahr Waterfall"
+      },
+      "display_name": "Neer Gahr Waterfall, Narendra Nagar, Tehri Garhwal, Uttarakhand, 249302, India"
+    },
+    {
+      "lat": "30.1143098",
+      "lon": "78.3651862",
+      "name": "Patna Waterfalls",
+      "type": "waterfall",
+      "osm_id": 4700827723,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "waterway",
+      "osm_type": "node",
+      "place_id": 242819440,
+      "importance": 0.13337083466849772,
+      "place_rank": 20,
+      "addresstype": "waterfall",
+      "boundingbox": [
+        "30.1142598",
+        "30.1143598",
+        "78.3651362",
+        "78.3652362"
+      ],
+      "namedetails": {
+        "name": "Patna Waterfalls"
+      },
+      "display_name": "Patna Waterfalls, Phool Chatti, Yamkeshwar, Pauri Garhwal, Uttarakhand, 249302, India"
+    },
+    {
+      "lat": "30.1229012",
+      "lon": "78.3526904",
+      "name": "Waterfall",
+      "type": "viewpoint",
+      "osm_id": 2657561835,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "node",
+      "place_id": 242059305,
+      "importance": 0.00003935072861825005,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "30.1228512",
+        "30.1229512",
+        "78.3526404",
+        "78.3527404"
+      ],
+      "namedetails": {
+        "name": "Waterfall"
+      },
+      "display_name": "Waterfall, NH7, Khagori, Narendra Nagar, Tehri Garhwal, Uttarakhand, 249302, India"
+    }
+  ]
+}

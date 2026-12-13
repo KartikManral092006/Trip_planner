@@ -1,6 +1,26 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import type { Logger } from '../lib/logger.ts';
+import { ProviderError, type ProviderErrorKind } from '../providers/errors.ts';
 import { AppError } from './errors.ts';
+
+// What users see when an external data service fails. The technical reason (which may
+// name operator commands) goes to the log only.
+const PROVIDER_MESSAGES: Record<ProviderErrorKind, string> = {
+  timeout: 'A data service is not responding. Please try again later.',
+  network: 'A data service is not responding. Please try again later.',
+  http: 'A data service returned an error. Please try again later.',
+  bad_response: 'A data service returned something unexpected. Please try again later.',
+  blocked: 'A data service is paused while the operator checks a problem.',
+  quota: "Today's limit for a data service is used up. Please try again tomorrow.",
+  busy: 'Many requests are waiting for a data service. Please try again in a minute.',
+};
+
+function providerUnavailable(error: ProviderError): AppError {
+  return new AppError(503, 'PROVIDER_UNAVAILABLE', PROVIDER_MESSAGES[error.kind], {
+    provider: error.provider,
+    kind: error.kind,
+  });
+}
 
 // Errors raised by express.json() (body-parser) carry a `type` we can map.
 const BODY_PARSER_ERRORS: Record<string, AppError> = {
@@ -33,7 +53,22 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
   return (error: unknown, req, res, next) => {
     if (res.headersSent) return next(error);
 
-    const known = error instanceof AppError ? error : bodyParserError(error);
+    if (error instanceof ProviderError) {
+      logger.warn('data service unavailable', {
+        requestId: req.requestId,
+        provider: error.provider,
+        kind: error.kind,
+        status: error.status,
+        reason: error.message,
+      });
+    }
+
+    const known =
+      error instanceof AppError
+        ? error
+        : error instanceof ProviderError
+          ? providerUnavailable(error)
+          : bodyParserError(error);
     if (known) {
       res.status(known.status).json({
         error: {

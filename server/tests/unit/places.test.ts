@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nominatimResultSchema, toGeocodeCandidate } from '../../src/providers/nominatim.schema.ts';
-import {
-  createRecordedPlaceProvider,
-  normaliseQuery,
-} from '../../src/providers/places.recorded.ts';
+import { normaliseQuery } from '../../src/providers/places.ts';
+import { createRecordedPlaceProvider } from '../helpers/recordedPlaces.ts';
 
 describe('recorded place provider', () => {
   const provider = createRecordedPlaceProvider();

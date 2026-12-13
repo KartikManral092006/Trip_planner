@@ -1,0 +1,66 @@
+{
+  "why": "Name search; namedetails for a place whose local name is in Japanese.",
+  "recordedAt": "2026-12-13T10:11:06.383Z",
+  "request": {
+    "path": "/search",
+    "params": {
+      "q": "kinkaku-ji",
+      "format": "jsonv2",
+      "viewbox": "135.559006,35.3212207,135.878442,34.874916",
+      "bounded": "1",
+      "limit": "20",
+      "namedetails": "1",
+      "accept-language": "en"
+    }
+  },
+  "response": [
+    {
+      "lat": "35.0395293",
+      "lon": "135.7295373",
+      "name": "Kinkaku-ji",
+      "type": "place_of_worship",
+      "osm_id": 98115917,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "amenity",
+      "osm_type": "way",
+      "place_id": 266460845,
+      "importance": 0.46239436852783805,
+      "place_rank": 30,
+      "addresstype": "amenity",
+      "boundingbox": [
+        "35.0379100",
+        "35.0412605",
+        "135.7270998",
+        "135.7319127"
+      ],
+      "namedetails": {
+        "name": "金閣寺",
+        "name:de": "Goldener-Pavillon-Tempel (Kinkaku-ji)",
+        "name:en": "Kinkaku-ji",
+        "name:es": "Kinkaku-ji",
+        "name:fr": "Kinkaku-ji",
+        "name:he": "המקדש המוזהב",
+        "name:ja": "金閣寺",
+        "name:ko": "금각사",
+        "name:pl": "Złoty Pawilon",
+        "name:ru": "Кинкаку-дзи",
+        "name:th": "วัดทอง",
+        "name:uk": "Монастир Кінкаку",
+        "name:vi": "Kinkakuji",
+        "name:zh": "鹿苑寺",
+        "alt_name:de": "Rehgarten-Tempel",
+        "alt_name:en": "Golden Pavilion Temple",
+        "alt_name:fr": "Temple du Pavillon d’or",
+        "name:ja-Hira": "きんかくじ",
+        "name:ja-Latn": "Kinkaku-ji",
+        "official_name": "鹿苑寺",
+        "official_name:de": "Rokuon-ji",
+        "official_name:en": "Rokuon-ji",
+        "official_name:fr": "Temple Rokuon",
+        "official_name:ja-Hira": "ろくおんじ",
+        "official_name:ja-Latn": "Rokuon-ji"
+      },
+      "display_name": "Kinkaku-ji, Kinkakuji-chō, 馬喰町, Kita Ward, Kyoto, Kyoto Prefecture, 603-8361, Japan"
+    }
+  ]
+}

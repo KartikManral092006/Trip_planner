@@ -1,0 +1,139 @@
+{
+  "why": "Roads named after a landmark: the non-visitable filter (data spike proposal 3).",
+  "recordedAt": "2026-12-13T10:11:08.265Z",
+  "request": {
+    "path": "/search",
+    "params": {
+      "q": "laxman jhula",
+      "format": "jsonv2",
+      "viewbox": "78.18766072153439,30.19858573637245,78.39557787846563,30.018721663627545",
+      "bounded": "1",
+      "limit": "20",
+      "namedetails": "1",
+      "accept-language": "en"
+    }
+  },
+  "response": [
+    {
+      "lat": "30.1259181",
+      "lon": "78.3285290",
+      "name": "Laxman Jhula",
+      "type": "neighbourhood",
+      "osm_id": 342114811,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "place",
+      "osm_type": "node",
+      "place_id": 242058797,
+      "importance": 0.08003935072861827,
+      "place_rank": 24,
+      "addresstype": "neighbourhood",
+      "boundingbox": [
+        "30.1159181",
+        "30.1359181",
+        "78.3185290",
+        "78.3385290"
+      ],
+      "namedetails": {
+        "name": "Laxman Jhula",
+        "name:ru": "Лакшман Джула"
+      },
+      "display_name": "Laxman Jhula, Tapovan, Narendra Nagar, Tehri Garhwal, Uttarakhand, 249304, India"
+    },
+    {
+      "lat": "30.1238722",
+      "lon": "78.3298198",
+      "name": "Laxman Jhula",
+      "type": "unclassified",
+      "osm_id": 569914536,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "highway",
+      "osm_type": "way",
+      "place_id": 243960321,
+      "importance": 0.05337268406195159,
+      "place_rank": 26,
+      "addresstype": "unclassified",
+      "boundingbox": [
+        "30.1233662",
+        "30.1250901",
+        "78.3283833",
+        "78.3306346"
+      ],
+      "namedetails": {
+        "name": "Laxman Jhula"
+      },
+      "display_name": "Laxman Jhula, Pandav Gufa, Yamkeshwar, Pauri Garhwal, Uttarakhand, 249304, India"
+    },
+    {
+      "lat": "30.1256215",
+      "lon": "78.3307435",
+      "name": "Laxman Jhula",
+      "type": "unclassified",
+      "osm_id": 569914552,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "highway",
+      "osm_type": "way",
+      "place_id": 244419994,
+      "importance": 0.05337268406195159,
+      "place_rank": 26,
+      "addresstype": "unclassified",
+      "boundingbox": [
+        "30.1250901",
+        "30.1261156",
+        "78.3306346",
+        "78.3309471"
+      ],
+      "namedetails": {
+        "name": "Laxman Jhula"
+      },
+      "display_name": "Laxman Jhula, Pandav Gufa, Yamkeshwar, Pauri Garhwal, Uttarakhand, 249302, India"
+    },
+    {
+      "lat": "30.1261678",
+      "lon": "78.3307975",
+      "name": "Laxman Jhula",
+      "type": "pedestrian",
+      "osm_id": 630577148,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "highway",
+      "osm_type": "way",
+      "place_id": 243871566,
+      "importance": 0.05337268406195159,
+      "place_rank": 26,
+      "addresstype": "pedestrian",
+      "boundingbox": [
+        "30.1261156",
+        "30.1262200",
+        "78.3306600",
+        "78.3309349"
+      ],
+      "namedetails": {
+        "name": "Laxman Jhula"
+      },
+      "display_name": "Laxman Jhula, Pandav Gufa, Yamkeshwar, Pauri Garhwal, Uttarakhand, 249302, India"
+    },
+    {
+      "lat": "30.1266044",
+      "lon": "78.3292666",
+      "name": "Laxman Jhula",
+      "type": "unclassified",
+      "osm_id": 199044125,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "highway",
+      "osm_type": "way",
+      "place_id": 244060607,
+      "importance": 0.05337268406195159,
+      "place_rank": 26,
+      "addresstype": "unclassified",
+      "boundingbox": [
+        "30.1265839",
+        "30.1266248",
+        "78.3292008",
+        "78.3293323"
+      ],
+      "namedetails": {
+        "name": "Laxman Jhula"
+      },
+      "display_name": "Laxman Jhula, Tapovan, Narendra Nagar, Tehri Garhwal, Uttarakhand, 249304, India"
+    }
+  ]
+}

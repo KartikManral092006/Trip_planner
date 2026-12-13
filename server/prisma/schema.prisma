@@ -1,4 +1,4 @@
-// Tripwise database schema. Phase 1 tables only; later phases add theirs in new migrations.
+// Tripwise database schema. Each phase adds its tables in a new migration.
 // Database names are snake_case (@map / @@map); TypeScript names are camelCase.
 
 generator client {
@@ -134,4 +134,62 @@ model CategoryBudget {
 
   @@id([tripId, category])
   @@map("category_budgets")
+}
+
+// ---------------------------------------------------------------------------------------
+// Phase 2: external data
+// ---------------------------------------------------------------------------------------
+
+// A place from the map data provider, stored once. Plan items (Phase 3) will reference
+// these rows by ID, which is what makes an invented place impossible to save.
+model Place {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  provider    String
+  // The provider's own stable ID. Nominatim: OSM type letter + OSM ID, e.g. "N542886858".
+  providerRef String   @map("provider_ref")
+  // The name as the provider returned it (in English when the map has an English name).
+  name        String
+  // The name in the local language or script, when it differs from `name`.
+  localName   String?  @map("local_name")
+  // Provider category and type, e.g. "tourism:attraction".
+  category    String
+  lat         Float
+  lon         Float
+  address     String
+  raw         Json
+  fetchedAt   DateTime @map("fetched_at") @db.Timestamptz(3)
+
+  @@unique([provider, providerRef])
+  @@map("places")
+}
+
+// Responses from external services, so a repeated request is answered without a call.
+model ApiCache {
+  // SHA-256 (hex) of the provider name and the request. Never includes keys or headers.
+  key       String   @id @db.Char(64)
+  provider  String
+  response  Json
+  fetchedAt DateTime @map("fetched_at") @db.Timestamptz(3)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("api_cache")
+}
+
+// Request slots per external service. Every process that uses this database reserves
+// its requests here, so the limits hold across processes (D29).
+model ProviderSlot {
+  provider      String    @id
+  // The earliest time the next request may start. Microseconds, like now(): rounding to
+  // milliseconds would add a stray millisecond to waits.
+  nextSlot      DateTime  @map("next_slot") @db.Timestamptz(6)
+  // Requests reserved on `day` (UTC), for services with a daily quota.
+  day           DateTime  @db.Date
+  usedToday     Int       @default(0) @map("used_today")
+  // Set when a service refused us (Nominatim 403 or 429). Nothing is sent while it is
+  // set; a human clears it after reading the reason (npm run providers:unblock).
+  blockedAt     DateTime? @map("blocked_at") @db.Timestamptz(3)
+  blockedReason String?   @map("blocked_reason")
+
+  @@map("provider_slots")
 }

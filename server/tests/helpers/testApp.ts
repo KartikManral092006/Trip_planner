@@ -6,7 +6,8 @@ import { createPrismaClient, type PrismaClient } from '../../src/db.ts';
 import { createLogger } from '../../src/lib/logger.ts';
 import { CSRF_HEADER } from '../../src/middleware/csrf.ts';
 import type { RateLimitSettings } from '../../src/middleware/rateLimit.ts';
-import { createRecordedPlaceProvider } from '../../src/providers/places.recorded.ts';
+import type { PlaceProvider } from '../../src/providers/places.ts';
+import { createRecordedPlaceProvider } from './recordedPlaces.ts';
 
 /*
  * Shared setup for API tests: a real Express app on the test database, the recorded
@@ -20,6 +21,7 @@ export const TEST_PASSWORD = 'correct horse battery staple';
 const RELAXED_LIMITS: RateLimitSettings = {
   general: { windowMs: 60_000, limit: 10_000 },
   auth: { windowMs: 60_000, limit: 10_000 },
+  placeSearch: { windowMs: 60_000, limit: 10_000 },
 };
 
 let prisma: PrismaClient | undefined;
@@ -31,7 +33,8 @@ export function testPrisma(): PrismaClient {
 /** Empties every table. Test files run one at a time (see vitest.config.ts). */
 export async function resetDatabase(): Promise<void> {
   await testPrisma().$executeRaw`
-    TRUNCATE "category_budgets", "invites", "trip_members", "trips", "users" CASCADE`;
+    TRUNCATE "category_budgets", "invites", "trip_members", "trips", "users",
+             "places", "api_cache", "provider_slots" CASCADE`;
 }
 
 export async function disconnect(): Promise<void> {
@@ -39,7 +42,10 @@ export async function disconnect(): Promise<void> {
   prisma = undefined;
 }
 
-export function buildApp(options: { rateLimits?: RateLimitSettings } = {}): Express {
+export function buildApp(
+  // Rate limits: only the ones a test sets; the rest stay relaxed.
+  options: { rateLimits?: Partial<RateLimitSettings>; placeProvider?: PlaceProvider } = {},
+): Express {
   return createApp({
     config: {
       NODE_ENV: 'test',
@@ -48,9 +54,9 @@ export function buildApp(options: { rateLimits?: RateLimitSettings } = {}): Expr
       TRUST_PROXY: 0,
     },
     prisma: testPrisma(),
-    placeProvider: createRecordedPlaceProvider(),
+    placeProvider: options.placeProvider ?? createRecordedPlaceProvider(),
     logger: createLogger({ silent: true }),
-    rateLimits: options.rateLimits ?? RELAXED_LIMITS,
+    rateLimits: { ...RELAXED_LIMITS, ...options.rateLimits },
   });
 }
 

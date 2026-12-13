@@ -1,0 +1,512 @@
+{
+  "why": "Category search with a bracketed special phrase.",
+  "recordedAt": "2026-12-13T10:11:07.513Z",
+  "request": {
+    "path": "/search",
+    "params": {
+      "q": "[museum]",
+      "format": "jsonv2",
+      "viewbox": "135.559006,35.3212207,135.878442,34.874916",
+      "bounded": "1",
+      "limit": "20",
+      "namedetails": "1",
+      "accept-language": "en"
+    }
+  },
+  "response": [
+    {
+      "lat": "34.8941030",
+      "lon": "135.8101690",
+      "name": "The Tale of Genji Museum",
+      "type": "museum",
+      "osm_id": 1422963059,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "node",
+      "place_id": 267707188,
+      "importance": 0.28008114849440524,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "34.8940530",
+        "34.8941530",
+        "135.8101190",
+        "135.8102190"
+      ],
+      "namedetails": {
+        "name": "宇治市源氏物語ミュージアム",
+        "name:en": "The Tale of Genji Museum",
+        "name:ja": "宇治市源氏物語ミュージアム"
+      },
+      "display_name": "The Tale of Genji Museum, さわらびの道, Myojocho 4-chome, Todo, Uji, Kyoto Prefecture, 611-0021, Japan"
+    },
+    {
+      "lat": "35.0543369",
+      "lon": "135.7508317",
+      "name": "Koryo Museum of Art",
+      "type": "museum",
+      "osm_id": 1422972974,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "node",
+      "place_id": 267447945,
+      "importance": 0.24158668584662718,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "35.0542869",
+        "35.0543869",
+        "135.7507817",
+        "135.7508817"
+      ],
+      "namedetails": {
+        "name": "高麗美術館",
+        "name:en": "Koryo Museum of Art",
+        "name:ja": "高麗美術館",
+        "alt_name:en": "Goryeo Museum of Art"
+      },
+      "display_name": "Koryo Museum of Art, Horikawa Street, Shichiku-Kamihorikawacho, Kita Ward, Kyoto, Kyoto Prefecture, 603-8065, Japan"
+    },
+    {
+      "lat": "34.9288793",
+      "lon": "135.7616285",
+      "name": "Gekkeikan Okura Sake Museum",
+      "type": "museum",
+      "osm_id": 674180885,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "way",
+      "place_id": 269199668,
+      "importance": 0.20813244289121335,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "34.9285055",
+        "34.9290982",
+        "135.7613232",
+        "135.7618855"
+      ],
+      "namedetails": {
+        "name": "月桂冠大倉記念館",
+        "name:en": "Gekkeikan Okura Sake Museum",
+        "name:fr": "Musée du saké Gekkeikan Okura",
+        "name:ja": "月桂冠大倉記念館"
+      },
+      "display_name": "Gekkeikan Okura Sake Museum, Minamihama street, Motozaimokucho, Fushimi Ward, Kyoto, Kyoto Prefecture, 612-8046, Japan"
+    },
+    {
+      "lat": "35.0176419",
+      "lon": "135.7928215",
+      "name": "泉屋博古館",
+      "type": "museum",
+      "osm_id": 181049955,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "way",
+      "place_id": 267675922,
+      "importance": 0.3272701010450185,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "35.0174202",
+        "35.0177299",
+        "135.7926351",
+        "135.7930191"
+      ],
+      "namedetails": {
+        "name": "泉屋博古館"
+      },
+      "display_name": "泉屋博古館, 丸太町通, Shishigatani-Shimomiyanomaechō, 永観堂町飛地, Sakyō Ward, Kyoto, Kyoto Prefecture, 606-8332, Japan"
+    },
+    {
+      "lat": "35.0648988",
+      "lon": "135.8294123",
+      "name": "Garden Museum Hiei",
+      "type": "museum",
+      "osm_id": 357067732,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "way",
+      "place_id": 266432383,
+      "importance": 0.00007531471732657385,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "35.0641045",
+        "35.0658019",
+        "135.8280521",
+        "135.8313513"
+      ],
+      "namedetails": {
+        "name": "ガーデン ミュージアム 比叡",
+        "name:en": "Garden Museum Hiei",
+        "name:ja": "ガーデン ミュージアム 比叡"
+      },
+      "display_name": "Garden Museum Hiei, Taiko bridge, Ichijojiidegadani-Chosenguchi, 修学院尺羅ケ谷四明ケ嶽, Sakyō Ward, Kyoto, Kyoto Prefecture, 520-4220, Japan"
+    },
+    {
+      "lat": "35.0295928",
+      "lon": "135.7537533",
+      "name": "Tate-kun Museum",
+      "type": "museum",
+      "osm_id": 12135100167,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "node",
+      "place_id": 267291127,
+      "importance": 0.00007531471732657385,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "35.0295428",
+        "35.0296428",
+        "135.7537033",
+        "135.7538033"
+      ],
+      "namedetails": {
+        "name": "たてくんミュージアム",
+        "name:en": "Tate-kun Museum",
+        "name:ja": "たてくんミュージアム"
+      },
+      "display_name": "Tate-kun Museum, Imaidegawa Street, Horidashicho, Kamigyō Ward, Kyoto, Kyoto Prefecture, 602-0031, Japan"
+    },
+    {
+      "lat": "34.9534257",
+      "lon": "135.6941897",
+      "name": "SUE SARASA MUSEUM of ART",
+      "type": "museum",
+      "osm_id": 205015553,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "way",
+      "place_id": 269116465,
+      "importance": 0.000058209353780377163,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "34.9532986",
+        "34.9535410",
+        "135.6940251",
+        "135.6943599"
+      ],
+      "namedetails": {
+        "name": "寿恵更紗 ミュージアム",
+        "name:en": "SUE SARASA MUSEUM of ART",
+        "name:ja": "寿恵更紗 ミュージアム"
+      },
+      "display_name": "SUE SARASA MUSEUM of ART, Nishinooka Chikurin-dori, Terayama, Terado-cho, Nishikyo Ward, Muko, Kyoto Prefecture, 610-1124, Japan"
+    },
+    {
+      "lat": "34.9110220",
+      "lon": "135.6993015",
+      "name": "Shhuichi Nakayama memorial museum",
+      "type": "museum",
+      "osm_id": 403117779,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "way",
+      "place_id": 268941379,
+      "importance": 0.000058209353780377163,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "34.9109308",
+        "34.9111103",
+        "135.6992594",
+        "135.6993853"
+      ],
+      "namedetails": {
+        "name": "中山修一記念館",
+        "name:en": "Shhuichi Nakayama memorial museum",
+        "name:ja": "中山修一記念館"
+      },
+      "display_name": "Shhuichi Nakayama memorial museum, Suntory-dori, Kugai 3-chome, Choshi, Nagaokakyo, Kyoto Prefecture, 617-0843, Japan"
+    },
+    {
+      "lat": "34.9559613",
+      "lon": "135.7661506",
+      "name": "京エコロジーセンター",
+      "type": "museum",
+      "osm_id": 222769394,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "way",
+      "place_id": 269331023,
+      "importance": 0.00007531471732657385,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "34.9558340",
+        "34.9561572",
+        "135.7659722",
+        "135.7663300"
+      ],
+      "namedetails": {
+        "name": "京エコロジーセンター"
+      },
+      "display_name": "京エコロジーセンター, Meishin Expressway, Fukakusa-Gotandacho, Fushimi Ward, Kyoto, Kyoto Prefecture, 612-0029, Japan"
+    },
+    {
+      "lat": "35.1192726",
+      "lon": "135.8340958",
+      "name": "Treasure Hall",
+      "type": "museum",
+      "osm_id": 556023733,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "way",
+      "place_id": 267609816,
+      "importance": 0.00007531471732657385,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "35.1191044",
+        "35.1194659",
+        "135.8340140",
+        "135.8341845"
+      ],
+      "namedetails": {
+        "name": "宝物館",
+        "name:en": "Treasure Hall",
+        "name:fr": "Pavillon du Trésor",
+        "name:ja": "宝物館",
+        "alt_name": "圓融蔵",
+        "alt_name:ja-Hira": "えんゆうぞう",
+        "alt_name:ja-Latn": "Enyūzō"
+      },
+      "display_name": "Treasure Hall, 魚山橋, Ōhara, Sakyō Ward, Kyoto, Kyoto Prefecture, 601-1242, Japan"
+    },
+    {
+      "lat": "35.1237639",
+      "lon": "135.8209359",
+      "name": "Treasure Hall",
+      "type": "museum",
+      "osm_id": 365835338,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "way",
+      "place_id": 267624780,
+      "importance": 0.00007531471732657385,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "35.1237217",
+        "35.1238277",
+        "135.8208309",
+        "135.8210420"
+      ],
+      "namedetails": {
+        "name": "宝物殿",
+        "name:en": "Treasure Hall",
+        "name:fr": "Pavillon du Trésor",
+        "name:ja": "宝物殿",
+        "alt_name": "鳳智松殿",
+        "name:ja-Hira": "ほうもつでん",
+        "name:ja-Latn": "Hōmotsuden"
+      },
+      "display_name": "Treasure Hall, 紅葉坂, Ohara-Kusaocho, Ōhara, Sakyō Ward, Kyoto, Kyoto Prefecture, 601-1242, Japan"
+    },
+    {
+      "lat": "35.0092756",
+      "lon": "135.7582358",
+      "name": "細辻伊兵衛美術館",
+      "type": "museum",
+      "osm_id": 12749348037,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "node",
+      "place_id": 267288360,
+      "importance": 0.00007531471732657385,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "35.0092256",
+        "35.0093256",
+        "135.7581858",
+        "135.7582858"
+      ],
+      "namedetails": {
+        "name": "細辻伊兵衛美術館"
+      },
+      "display_name": "細辻伊兵衛美術館, Muromachi Street, Yamabushiyamacho, Nakagyo Ward, Kyoto, Kyoto Prefecture, 604-8166, Japan"
+    },
+    {
+      "lat": "35.0706301",
+      "lon": "135.8400703",
+      "name": "Kokuhōden",
+      "type": "museum",
+      "osm_id": 303329870,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "way",
+      "place_id": 266825361,
+      "importance": 0.00006324177920190765,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "35.0703351",
+        "35.0707676",
+        "135.8397565",
+        "135.8401708"
+      ],
+      "namedetails": {
+        "name": "国宝殿",
+        "name:en": "Kokuhōden",
+        "name:fr": "Kokuhōden",
+        "name:ja": "比叡山国宝殿",
+        "name:ja-Hira": "ひえいざんこくほうでん",
+        "name:ja-Latn": "Hieizan Kokuhōden"
+      },
+      "display_name": "Kokuhōden, 奥比叡ドライブウェイ, Otsu, Shiga Prefecture, 520-4220, Japan"
+    },
+    {
+      "lat": "35.0023768",
+      "lon": "135.8691726",
+      "name": "渡来人歴史館",
+      "type": "museum",
+      "osm_id": 5819987653,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "node",
+      "place_id": 264860253,
+      "importance": 0.00006324177920190765,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "35.0023268",
+        "35.0024268",
+        "135.8691226",
+        "135.8692226"
+      ],
+      "namedetails": {
+        "name": "渡来人歴史館"
+      },
+      "display_name": "渡来人歴史館, National Highway Route 1, Umebayashi 2-chome, Suehirocho, Otsu, Shiga Prefecture, 520-0052, Japan"
+    },
+    {
+      "lat": "35.0222533",
+      "lon": "135.8618361",
+      "name": "木下美術館",
+      "type": "museum",
+      "osm_id": 1422943270,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "node",
+      "place_id": 267774629,
+      "importance": 0.00006324177920190765,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "35.0222033",
+        "35.0223033",
+        "135.8617861",
+        "135.8618861"
+      ],
+      "namedetails": {
+        "name": "木下美術館"
+      },
+      "display_name": "木下美術館, 高島大津線, Ojigaoka 3-chome, Chagasaki, Otsu, Shiga Prefecture, 520-0025, Japan"
+    },
+    {
+      "lat": "35.0300060",
+      "lon": "135.7496730",
+      "name": "京都市考古資料館",
+      "type": "museum",
+      "osm_id": 1422961323,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "node",
+      "place_id": 267622187,
+      "importance": 0.24632300460320036,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "35.0299560",
+        "35.0300560",
+        "135.7496230",
+        "135.7497230"
+      ],
+      "namedetails": {
+        "name": "京都市考古資料館"
+      },
+      "display_name": "京都市考古資料館, Imaidegawa Street, Higashijozenjicho, Kamigyō Ward, Kyoto, Kyoto Prefecture, 602-8472, Japan"
+    },
+    {
+      "lat": "34.9974086",
+      "lon": "135.7813222",
+      "name": "清水三年坂美術館",
+      "type": "museum",
+      "osm_id": 550360162,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "way",
+      "place_id": 268661462,
+      "importance": 0.21822785325192331,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "34.9973637",
+        "34.9974425",
+        "135.7810928",
+        "135.7815516"
+      ],
+      "namedetails": {
+        "name": "清水三年坂美術館"
+      },
+      "display_name": "清水三年坂美術館, Three-year Slope, Kiyomizu 3-chome, 辰巳町, Higashiyama Ward, Kyoto, Kyoto Prefecture, 605-0824, Japan"
+    },
+    {
+      "lat": "35.0507778",
+      "lon": "135.7654894",
+      "name": "Garden of Fine Arts Kyoto",
+      "type": "museum",
+      "osm_id": 551634923,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "way",
+      "place_id": 264781714,
+      "importance": 0.18929199030239088,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "35.0504129",
+        "35.0511503",
+        "135.7652990",
+        "135.7656067"
+      ],
+      "namedetails": {
+        "name": "京都府立陶板名画の庭",
+        "name:en": "Garden of Fine Arts Kyoto",
+        "name:fr": "Jardin des beaux-arts de Kyoto",
+        "name:ja": "京都府立陶板名画の庭",
+        "name:ja-Hira": "きょうとふりつとうばんめいがのにわ",
+        "name:ja-Latn": "Kyōto-fu ritsu tōban meiga no niwa"
+      },
+      "display_name": "Garden of Fine Arts Kyoto, Kitayama Street, Kamigamo-Iwagakakiuchicho, Kita Ward, Kyoto, Kyoto Prefecture, 606-0823, Japan"
+    },
+    {
+      "lat": "35.0783470",
+      "lon": "135.7830010",
+      "name": "岩倉具視幽棲旧宅",
+      "type": "museum",
+      "osm_id": 1013257202,
+      "licence": "Data © OpenStreetMap contributors, ODbL 1.0. http://osm.org/copyright",
+      "category": "tourism",
+      "osm_type": "way",
+      "place_id": 266788007,
+      "importance": 0.13618373728802152,
+      "place_rank": 30,
+      "addresstype": "tourism",
+      "boundingbox": [
+        "35.0781751",
+        "35.0785189",
+        "135.7827763",
+        "135.7832257"
+      ],
+      "namedetails": {
+        "name": "岩倉具視幽棲旧宅"
+      },
+      "display_name": "岩倉具視幽棲旧宅, Iwakura Yamabana Line, Iwakura-Chuzaijicho, Sakyō Ward, Kyoto, Kyoto Prefecture, 606-0025, Japan"
+    }
+  ]
+}

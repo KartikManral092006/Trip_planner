@@ -1,0 +1,17 @@
+{
+  "why": "A name with no match in the box (Nominatim returned []): the empty answer.",
+  "recordedAt": "2026-12-13T10:11:09.559Z",
+  "request": {
+    "path": "/search",
+    "params": {
+      "q": "neelkanth mahadev temple",
+      "format": "jsonv2",
+      "viewbox": "78.18766072153439,30.19858573637245,78.39557787846563,30.018721663627545",
+      "bounded": "1",
+      "limit": "20",
+      "namedetails": "1",
+      "accept-language": "en"
+    }
+  },
+  "response": []
+}

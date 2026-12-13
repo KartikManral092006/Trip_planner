@@ -20,11 +20,13 @@ import { budgetRoutes } from './routes/budgets.ts';
 import { healthRoutes } from './routes/health.ts';
 import { inviteRoutes, tripInviteRoutes } from './routes/invites.ts';
 import { memberRoutes } from './routes/members.ts';
+import { placeRoutes } from './routes/places.ts';
 import { tripRoutes } from './routes/trips.ts';
 import { createAuthService } from './services/authService.ts';
 import { createBudgetService } from './services/budgetService.ts';
 import { createInviteService } from './services/inviteService.ts';
 import { createMemberService } from './services/memberService.ts';
+import { createPlaceService } from './services/placeService.ts';
 import { createTripService } from './services/tripService.ts';
 
 export interface AppDeps {
@@ -37,7 +39,7 @@ export interface AppDeps {
 
 /**
  * Builds the Express app from its dependencies. Tests call this with a test database,
- * the recorded place provider and a silent logger; src/index.ts calls it for real.
+ * the recorded place provider and a silent logger; src/main.ts calls it for real.
  */
 export function createApp(deps: AppDeps): Express {
   const { config, prisma, placeProvider, logger } = deps;
@@ -52,6 +54,7 @@ export function createApp(deps: AppDeps): Express {
   const memberService = createMemberService({ prisma });
   const inviteService = createInviteService({ prisma, appOrigin: config.APP_ORIGIN });
   const budgetService = createBudgetService({ prisma });
+  const placeService = createPlaceService({ prisma, placeProvider });
 
   const app = express();
   app.set('trust proxy', config.TRUST_PROXY);
@@ -96,6 +99,15 @@ export function createApp(deps: AppDeps): Express {
   api.use('/trips/:tripId/members', requireAuth, memberRoutes({ prisma, memberService }));
   api.use('/trips/:tripId/invites', requireAuth, tripInviteRoutes({ prisma, inviteService }));
   api.use('/trips/:tripId/category-budgets', requireAuth, budgetRoutes({ prisma, budgetService }));
+  api.use(
+    '/trips/:tripId/places',
+    requireAuth,
+    placeRoutes({
+      prisma,
+      placeService,
+      searchLimiter: createRateLimiter(rateLimits.placeSearch),
+    }),
+  );
 
   app.use('/api', api);
   app.use(notFoundHandler);

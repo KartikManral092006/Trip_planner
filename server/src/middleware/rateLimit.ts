@@ -18,11 +18,14 @@ export interface RateLimitSettings {
   general: LimitSetting;
   /** Login and register: strict, to slow down password guessing. */
   auth: LimitSetting;
+  /** Place search: each uncached search uses a Nominatim request (1 per second, app-wide). */
+  placeSearch: LimitSetting;
 }
 
 export const DEFAULT_RATE_LIMITS: RateLimitSettings = {
   general: { windowMs: 15 * 60 * 1000, limit: 300 },
   auth: { windowMs: 15 * 60 * 1000, limit: 10 },
+  placeSearch: { windowMs: 60 * 1000, limit: 10 },
 };
 
 export function createRateLimiter(setting: LimitSetting): RequestHandler {

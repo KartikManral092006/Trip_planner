@@ -1,0 +1,17 @@
+{
+  "why": "The same search in the town box only, to show what the grown box adds.",
+  "recordedAt": "2026-12-13T10:11:49.942Z",
+  "request": {
+    "path": "/search",
+    "params": {
+      "q": "[waterfall]",
+      "format": "jsonv2",
+      "viewbox": "78.2516193,30.1486537,78.3316193,30.0686537",
+      "bounded": "1",
+      "limit": "20",
+      "namedetails": "1",
+      "accept-language": "en"
+    }
+  },
+  "response": []
+}

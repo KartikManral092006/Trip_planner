@@ -7,8 +7,10 @@ Map data © OpenStreetMap contributors, ODbL. Weather data by
 [Open-Meteo.com](https://open-meteo.com/).
 
 > **Checkpoint decision (human, 2026-12-13):** coverage is good enough to build on for all
-> three destinations. Rishikesh stays as the sparse-data destination. The six proposals below
-> are not yet decided; they will be settled when planning Phase 2.
+> three destinations. Rishikesh stays as the sparse-data destination.
+>
+> **Proposals decided (human, 2026-12-13, Phase 2 planning):** 1, 2, 3, 4 and 6 adopted;
+> 5 belongs to Phase 7. What the Phase 2 live checks found is at the end of this report.
 
 ## Method
 
@@ -193,3 +195,15 @@ tag inside an area. It has its own usage policy, which must be read first.
 This needs `ORS_API_KEY` in `.env`. A re-run then sends only the route requests (everything
 else is cached) and checks the base URL, the `Authorization` header, the `driving-car` and
 `foot-walking` profile names, and any rate-limit response headers.
+
+## Follow-up in Phase 2 (2026-12-13)
+
+Recorded through the live client with `npm run fixtures:record`; details in DECISIONS.md D30.
+
+- **Minimum search box (proposal 4):** `[waterfall]` in Rishikesh's town box found 0 places;
+  in a 20 × 20 km box around the same centre it found 4, all outside the town box.
+- **English names (proposal 6):** with `accept-language=en`, `name` is English when one
+  exists ("Kinkaku-ji") and `namedetails` gives the local name ("金閣寺").
+- **Non-visitable filter (proposal 3):** "Laxman Jhula" returned only a neighbourhood and
+  four road segments, so a search for it now returns nothing.
+- **Name with no match:** "Neelkanth Mahadev Temple" returned no results in either box.

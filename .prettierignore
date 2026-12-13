@@ -4,6 +4,8 @@ package-lock.json
 server/scripts/spike/cache/
 server/src/generated/
 server/prisma/migrations/
+# Recorded API answers: kept exactly as the recording script wrote them.
+server/tests/fixtures/
 # The human's documents: keep their formatting exactly as written.
 PLAN.md
 CLAUDE.md

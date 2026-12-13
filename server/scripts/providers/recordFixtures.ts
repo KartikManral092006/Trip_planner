@@ -1,0 +1,156 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { buildUserAgent, loadConfig } from '../../src/config.ts';
+import { createPrismaClient } from '../../src/db.ts';
+import { searchBox, type BoundingBox } from '../../src/domain/geo.ts';
+import { createLogger } from '../../src/lib/logger.ts';
+import { appVersion } from '../../src/lib/version.ts';
+import { cacheKey, createPostgresCache } from '../../src/providers/cache.ts';
+import { createLiveProviders } from '../../src/providers/live.ts';
+import {
+  nominatimResultsSchema,
+  toGeocodeCandidate,
+} from '../../src/providers/nominatim.schema.ts';
+import { searchParams } from '../../src/providers/places.nominatim.ts';
+import type { PlaceSearch } from '../../src/providers/places.ts';
+import { forecastParams } from '../../src/providers/weather.openmeteo.ts';
+import { MIN_SEARCH_BOX_KM } from '../../src/services/placeService.ts';
+
+/*
+ * Records real responses as test fixtures (PLAN.md rule 8: tests use recorded data,
+ * never live services). Run from server/: npm run fixtures:record
+ *
+ * Requests go through the live clients, so they share the app's rate limiter (Nominatim
+ * at most 1 per 1.1 s), cache and User-Agent. Anything already cached is not requested
+ * again. The fixture is the raw answer read back from the cache, exactly as received.
+ */
+
+const FIXTURES = new URL('../../tests/fixtures/', import.meta.url);
+
+const geocodeRecordings = JSON.parse(
+  readFileSync(new URL('nominatim/geocode.json', FIXTURES), 'utf8'),
+) as Record<string, unknown>;
+
+/** The first geocoding match, as trip creation would store it. */
+function destinationBox(destination: 'kyoto' | 'rishikesh'): BoundingBox {
+  const [first] = nominatimResultsSchema.parse(geocodeRecordings[destination]);
+  if (!first) throw new Error(`no recorded geocode for ${destination}`);
+  return toGeocodeCandidate(first).bbox;
+}
+
+interface SearchRecording {
+  file: string;
+  why: string;
+  destination: 'kyoto' | 'rishikesh';
+  search: { name: string } | { category: 'museum' | 'waterfall' };
+  /** 'search' = the box the app searches (grown to the minimum size); 'town' = as geocoded. */
+  box: 'search' | 'town';
+}
+
+const SEARCHES: SearchRecording[] = [
+  {
+    file: 'search-kyoto-kinkaku-ji.json',
+    why: 'Name search; namedetails for a place whose local name is in Japanese.',
+    destination: 'kyoto',
+    search: { name: 'Kinkaku-ji' },
+    box: 'search',
+  },
+  {
+    file: 'search-kyoto-museum.json',
+    why: 'Category search with a bracketed special phrase.',
+    destination: 'kyoto',
+    search: { category: 'museum' },
+    box: 'search',
+  },
+  {
+    file: 'search-rishikesh-laxman-jhula.json',
+    why: 'Roads named after a landmark: the non-visitable filter (data spike proposal 3).',
+    destination: 'rishikesh',
+    search: { name: 'Laxman Jhula' },
+    box: 'search',
+  },
+  {
+    file: 'search-rishikesh-waterfall-search-box.json',
+    why: 'Waterfalls near Rishikesh, searched in the grown box (data spike proposal 4).',
+    destination: 'rishikesh',
+    search: { category: 'waterfall' },
+    box: 'search',
+  },
+  {
+    file: 'search-rishikesh-waterfall-town-box.json',
+    why: 'The same search in the town box only, to show what the grown box adds.',
+    destination: 'rishikesh',
+    search: { category: 'waterfall' },
+    box: 'town',
+  },
+  {
+    file: 'search-rishikesh-no-match.json',
+    why: 'A name with no match in the box (Nominatim returned []): the empty answer.',
+    destination: 'rishikesh',
+    search: { name: 'Neelkanth Mahadev Temple' },
+    box: 'search',
+  },
+];
+
+const config = loadConfig();
+const logger = createLogger();
+const prisma = createPrismaClient(config.DATABASE_URL);
+const providers = createLiveProviders({
+  prisma,
+  logger,
+  userAgent: buildUserAgent(config, appVersion()),
+});
+const cache = createPostgresCache(prisma);
+
+function save(file: string, fixture: object) {
+  writeFileSync(new URL(file, FIXTURES), `${JSON.stringify(fixture, null, 2)}\n`);
+  console.log(`  saved tests/fixtures/${file}`);
+}
+
+try {
+  for (const recording of SEARCHES) {
+    const town = destinationBox(recording.destination);
+    const box = recording.box === 'town' ? town : searchBox(town, MIN_SEARCH_BOX_KM);
+    const search = { box, ...recording.search } as PlaceSearch;
+    const params = searchParams(search);
+
+    const results = await providers.places.search(search);
+    const raw = await cache.get(cacheKey('nominatim', { path: '/search', ...params }));
+    if (!raw) throw new Error('the answer should be in the cache now');
+
+    console.log(`\n${recording.file}: ${results.length} kept`);
+    for (const place of results) {
+      const outsideTown =
+        place.lat < town.south ||
+        place.lat > town.north ||
+        place.lon < town.west ||
+        place.lon > town.east;
+      console.log(
+        `  ${place.name} | local: ${place.localName ?? '-'} | ${place.category} | ` +
+          `${place.lat.toFixed(4)},${place.lon.toFixed(4)}${outsideTown ? ' | OUTSIDE town box' : ''}`,
+      );
+    }
+    save(`nominatim/${recording.file}`, {
+      why: recording.why,
+      recordedAt: raw.fetchedAt.toISOString(),
+      request: { path: '/search', params },
+      response: raw.response,
+    });
+  }
+
+  const kyoto = toGeocodeCandidate(
+    nominatimResultsSchema.parse(geocodeRecordings.kyoto)[0] ?? (undefined as never),
+  );
+  const lookup = await providers.weather.forecastFor(kyoto, '2099-01-01');
+  console.log(`\nopen-meteo kyoto: ${lookup.status}`);
+  const params = forecastParams(kyoto);
+  const raw = await cache.get(cacheKey('openmeteo', { path: '/v1/forecast', ...params }));
+  if (!raw) throw new Error('the forecast should be in the cache now');
+  save('openmeteo/forecast-kyoto.json', {
+    why: 'A 16-day daily forecast, as the client requests it.',
+    recordedAt: raw.fetchedAt.toISOString(),
+    request: { path: '/v1/forecast', params },
+    response: raw.response,
+  });
+} finally {
+  await prisma.$disconnect();
+}

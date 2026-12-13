@@ -57,10 +57,15 @@ const TRIP_ROUTES: TripRoute[] = [
     body: { food: '800' },
     allowed: ['owner'],
   },
+  {
+    method: 'get',
+    path: (t) => `/api/trips/${t}/places/search?q=Kinkaku-ji`,
+    allowed: ALL_ROLES,
+  },
 ];
 
 const label = (route: TripRoute) =>
-  `${route.method.toUpperCase()} ${route.path(':tripId', ':userId').replace('/api', '')}`;
+  `${route.method.toUpperCase()} ${route.path(':tripId', ':userId').replace('/api', '').replace(/\?.*/, '')}`;
 
 function send(agent: Client, route: TripRoute, tripId: string, ownerId: string) {
   const req = agent[route.method](route.path(tripId, ownerId));
@@ -104,6 +109,8 @@ describe.each(TRIP_ROUTES.map((route) => [label(route), route] as const))('%s', 
 
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe('TRIP_NOT_FOUND');
+    // Nothing was looked up or stored for the outsider either.
+    await expect(testPrisma().place.count()).resolves.toBe(0);
     const after = await testPrisma().trip.findUniqueOrThrow({
       where: { id: tripId },
       include: { members: true, invites: true, categoryBudgets: true },
@@ -132,7 +139,7 @@ describe.each(TRIP_ROUTES.map((route) => [label(route), route] as const))('%s', 
   }
 });
 
-it('covers every trip route in PLAN.md section 11 for Phase 1', () => {
+it('covers every trip route in PLAN.md section 11 built so far', () => {
   expect(TRIP_ROUTES.map(label).sort()).toEqual(
     [
       'DELETE /trips/:tripId',
@@ -140,6 +147,7 @@ it('covers every trip route in PLAN.md section 11 for Phase 1', () => {
       'GET /trips/:tripId',
       'GET /trips/:tripId/category-budgets',
       'GET /trips/:tripId/members',
+      'GET /trips/:tripId/places/search',
       'PATCH /trips/:tripId',
       'PATCH /trips/:tripId/members/me',
       'POST /trips/:tripId/invites',

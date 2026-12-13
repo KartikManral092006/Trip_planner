@@ -313,6 +313,121 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
 
 ---
 
+## Phase 2
+
+### D29. Rate limiter: time slots in Postgres (decided by the human)
+
+- **Choice:** before every HTTP attempt, a request reserves a slot with one atomic
+  `INSERT ... ON CONFLICT DO UPDATE` on `provider_slots`. The next slot is
+  `GREATEST(next_slot, now()) + gap`. The request then sleeps until its slot. Postgres locks
+  the row, so concurrent reservations from any process get distinct slots. Times come from
+  the database clock. Nominatim's gap is 1.1 s; the extra 0.1 s absorbs scheduling jitter
+  between processes.
+- **Same row, two more jobs:** a per-UTC-day counter for services with a daily quota, and a
+  persistent block (`blocked_at`, `blocked_reason`) set when Nominatim answers 403 or 429.
+  While blocked, nothing is sent from any process until a human runs
+  `npm run providers:unblock -- nominatim`. A CHECK constraint makes a block carry its reason.
+- **Queue limit:** a request that would wait more than 30 s is refused as "busy" (503) rather
+  than piling up.
+- **Alternatives:** PLAN.md's in-memory serial queue plus a rule never to run the server and
+  the evaluation together (the human chose against it: the rule is enforced only by
+  discipline).
+- **Trade-off:** one database round trip per external request (small next to a 1.1 s gap).
+  A reserved slot that is not used (a crash, a "busy" refusal) only spaces later requests
+  further apart.
+- **Fix found by tests:** `next_slot` was first stored with millisecond precision, which
+  rounded slots up and added a stray millisecond to waits. A second migration makes it
+  `timestamptz(6)`, like `now()`.
+- **Tests:** fake timers for the pacing rules (in-memory store with the same rules); against
+  the real test database, two Prisma clients stand in for two processes and get 10 distinct
+  slots one gap apart.
+
+### D30. Place search (data spike proposals 1, 2, 3, 4 and 6, approved by the human)
+
+- **Name or category, never both.** Categories come from a fixed list of 21. Each maps to a
+  bracketed special phrase that was checked word for word against
+  https://wiki.openstreetmap.org/wiki/Nominatim/Special_Phrases/EN (revision 2861977, last
+  edited 2 June 2025). "Gallery" and "Art Gallery" are not on the page, so there is no
+  gallery category. Ruins uses the singular row "Ruin".
+- **Always bounded** (`viewbox` + `bounded=1`) to the destination.
+- **Non-visitable results dropped:** OSM categories `highway`, `place` and `boundary`.
+  Recorded evidence: "Laxman Jhula" (Rishikesh) returned a neighbourhood and four road
+  segments, and the bridge itself is not mapped as a sight under that name, so the search
+  returns nothing. That is a real gap in the map data, not a bug.
+- **Minimum search box 20 × 20 km around the destination's centre.** Live test on
+  2026-12-13: `[waterfall]` in Rishikesh's town box (about 9 × 8 km) found 0 places; in the
+  grown box it found 4, all outside the town box (Neer Gahr Waterfall, Patna Waterfalls,
+  Secret Waterfall, and a viewpoint named "Waterfall"). Large boxes (Kyoto, Jaipur) are not
+  changed.
+- **Names:** with `accept-language=en`, Nominatim's `name` is English when the map has an
+  English name, and `namedetails` holds the local `name` tag. Observed: "Kinkaku-ji", local
+  name "金閣寺". A place with no English name keeps its local name (many Kyoto museums).
+  `places.local_name` stores the local name when it differs.
+- **Results:** Nominatim is asked for 20 (still one request) and the API returns at most 8.
+  Every returned place is stored once (`UNIQUE (provider, provider_ref)`, upsert) and
+  returned with its database ID.
+- **Route:** `GET /api/trips/:tripId/places/search?q=` or `?category=`. Any member may
+  search. Per-IP limit of 10 a minute. The query string is never logged.
+
+### D31. Travel times: estimate fallback now, openrouteservice last (decided by the human)
+
+- **Choice:** the `RoutingProvider` interface, a straight-line estimate, and a wrapper that
+  turns any provider failure into an estimate marked `estimated: true`. The openrouteservice
+  client is built at the end of Phase 2, once `ORS_API_KEY` is in `.env` and the human has
+  read the free-plan quotas from the dashboard. Until then every leg is an estimate.
+- **Estimate assumptions (not measured):** detour factor 1.4 over the straight line; 25 km/h
+  driving (city traffic), 4.5 km/h walking. The validator will label every estimated leg
+  (PLAN.md section 8, warning 3).
+
+### D32. Cache: raw answers in Postgres, checked before they are stored
+
+- **Key:** SHA-256 of the service name and the request's parameters (object keys sorted).
+  Headers and API keys are never part of it.
+- **Stored:** the service's raw JSON, but only after it parses. A garbled or changed answer
+  is never cached, and the next request tries the service again. Every read parses again,
+  so a cached entry is checked against the current schema.
+- **TTL:** Nominatim 30 days; Open-Meteo 3 hours. Expired rows are overwritten on the next
+  store; nothing deletes them yet (a clean-up can join the Phase 6 scheduled job).
+- **Weather key:** rounded coordinates (2 decimals, about 1 km) only, not the date. One call
+  returns all 16 forecast days, so every date at a place shares one entry. PLAN.md says "by
+  rounded coordinates and date"; this meets its intent with fewer calls.
+
+### D33. HTTP helper and provider failures
+
+- **One helper** (`providers/http.ts`) for all services: 10 s timeout per attempt, at most 2
+  retries with 500 ms then 1,000 ms backoff on network errors, timeouts and 5xx; never on
+  4xx. Each attempt reserves its own rate-limit slot, so retries are paced too.
+- **Log line per attempt:** service, method, path (no query string, which can carry user
+  text), `startedAt`, status, duration. `startedAt` lets a human check the gap between
+  requests directly.
+- **To users:** any provider failure becomes `503 PROVIDER_UNAVAILABLE` with a plain
+  message and `{ provider, kind }`. The technical reason, which can name operator commands,
+  goes to the log only.
+
+### D34. Open-Meteo pacing and requests
+
+- One request per place fetches 16 days of `precipitation_probability_max`,
+  `precipitation_sum` and `temperature_2m_max` with `timezone=auto`, so dates are local.
+- Slots 1 s apart (at most 3,600 an hour, under the 5,000 limit) and a cap of 8,000 a day
+  (limit 10,000). A date after the last forecast day returns `not_available_yet` with the
+  last date; a date before today returns `past`. Nothing is guessed.
+- The live client is built but no route uses it yet (Phase 3 and 4 will).
+
+### D35. Test fixtures are recorded through the live clients
+
+- **Choice:** `npm run fixtures:record` sends real requests through the same clients the
+  server uses (shared limiter, cache, User-Agent) and saves the raw answers to
+  `server/tests/fixtures/`. Run on 2026-12-13: 7 Nominatim requests (1.1 s or more apart)
+  and 1 Open-Meteo request. Already-cached requests are not sent again.
+- **Recorded place provider moved to `tests/helpers/`:** since the server now uses the live
+  client, the recorded data is only for tests and no longer lives under `src/`.
+- **Prettier ignores `server/tests/fixtures/`**, so recordings stay exactly as written.
+- **Checked by breaking things:** six protections were removed one at a time (block on
+  403/429, `bounded=1`, the non-visitable filter, slot queuing in Postgres, the cache, the
+  8-result cap). Each made at least one test fail.
+
+---
+
 ## Provider rules applied
 
 All three services' documentation was read on 2026-12-13.
@@ -323,20 +438,20 @@ Sources: https://operations.osmfoundation.org/policies/nominatim/ (no date shown
 without notice"), https://nominatim.org/release-docs/latest/api/Search/ and `.../api/Output/`
 (Nominatim 5.3.3 manual).
 
-| Policy rule                                                                                                       | How Tripwise applies it                                                                                                                                                                                                                                                                                |
-| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Absolute maximum of 1 request per second, summed over all users of the application                                | One global serial queue with at least 1.1 s between requests (Phase 2). **Open question for Phase 2:** an in-memory queue only covers one process; the dev server and the evaluation running together would each have one. Options: a Postgres-backed limiter, or a rule that they never run together. |
-| Identify the application with a User-Agent or Referer; stock library User-Agents are refused                      | `Tripwise/<version> (<CONTACT_EMAIL>)`, built by `buildUserAgent` from config                                                                                                                                                                                                                          |
-| Results must be cached; repeating the same query can get a client blocked                                         | `api_cache` for 30 days; places stored once by OSM type and ID                                                                                                                                                                                                                                         |
-| Autocomplete / search-as-you-type is forbidden                                                                    | Search only when a user submits or the agent calls the tool                                                                                                                                                                                                                                            |
-| Systematic queries and "downloading all POIs in an area" are forbidden                                            | `search_places` always starts from a specific query and returns at most 8 results. Nothing sweeps a bounding box or loops over categories to list everything.                                                                                                                                          |
-| Periodic requests from apps count as bulk geocoding                                                               | No scheduled job calls Nominatim; the forecast job uses coordinates already stored                                                                                                                                                                                                                     |
-| Bulk scripts running longer than a day or at regular intervals: 4 requests per minute, single thread, one machine | The evaluation's baseline name lookups (Phase 7) will use a 4-per-minute limit                                                                                                                                                                                                                         |
-| Display attribution                                                                                               | Footer: "© OpenStreetMap contributors" linking to https://www.openstreetmap.org/copyright (ODbL)                                                                                                                                                                                                       |
-| Apps must be able to switch service on request                                                                    | All calls go through the `PlaceProvider` interface                                                                                                                                                                                                                                                     |
-| Do not submit personal data                                                                                       | Queries contain place terms only; the LLM never receives emails or names                                                                                                                                                                                                                               |
-| Code generated by LLMs must follow the policy; an LLM suggesting the service must point the user to it            | Policy link and restrictions given to the human on 2026-12-13; recorded here                                                                                                                                                                                                                           |
-| Access can be withdrawn                                                                                           | On 403 or 429: stop calling, surface the error, tell the human. No retry loop.                                                                                                                                                                                                                         |
+| Policy rule                                                                                                       | How Tripwise applies it                                                                                                                                       |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Absolute maximum of 1 request per second, summed over all users of the application                                | Slots at least 1.1 s apart, reserved in Postgres and shared by every process (D29).                                                                           |
+| Identify the application with a User-Agent or Referer; stock library User-Agents are refused                      | `Tripwise/<version> (<CONTACT_EMAIL>)`, built by `buildUserAgent` from config                                                                                 |
+| Results must be cached; repeating the same query can get a client blocked                                         | `api_cache` for 30 days; places stored once by OSM type and ID                                                                                                |
+| Autocomplete / search-as-you-type is forbidden                                                                    | Search only when a user submits or the agent calls the tool                                                                                                   |
+| Systematic queries and "downloading all POIs in an area" are forbidden                                            | `search_places` always starts from a specific query and returns at most 8 results. Nothing sweeps a bounding box or loops over categories to list everything. |
+| Periodic requests from apps count as bulk geocoding                                                               | No scheduled job calls Nominatim; the forecast job uses coordinates already stored                                                                            |
+| Bulk scripts running longer than a day or at regular intervals: 4 requests per minute, single thread, one machine | The evaluation's baseline name lookups (Phase 7) will use a 4-per-minute limit                                                                                |
+| Display attribution                                                                                               | Footer: "© OpenStreetMap contributors" linking to https://www.openstreetmap.org/copyright (ODbL)                                                              |
+| Apps must be able to switch service on request                                                                    | All calls go through the `PlaceProvider` interface                                                                                                            |
+| Do not submit personal data                                                                                       | Queries contain place terms only; the LLM never receives emails or names                                                                                      |
+| Code generated by LLMs must follow the policy; an LLM suggesting the service must point the user to it            | Policy link and restrictions given to the human on 2026-12-13; recorded here                                                                                  |
+| Access can be withdrawn                                                                                           | On 403 or 429: stop calling, surface the error, tell the human. No retry loop.                                                                                |
 
 API facts used:
 
