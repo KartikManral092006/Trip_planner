@@ -66,7 +66,7 @@ export function withEstimateFallback(primary: RoutingProvider, logger: Logger): 
   };
 }
 
-/** Until the openrouteservice client exists, every leg is an estimate. */
+/** With no openrouteservice key configured, every leg is an estimate. */
 export const estimateOnlyRouting: RoutingProvider = {
   travel: (from, to, profile) => Promise.resolve(estimateLeg(from, to, profile)),
 };

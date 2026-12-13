@@ -26,17 +26,23 @@ export class ProviderError extends Error {
   readonly provider: ProviderName;
   readonly kind: ProviderErrorKind;
   readonly status: number | undefined;
+  /** Rate-limit headers from the failed answer, if the service sent any. */
+  readonly rateLimit: Record<string, string> | undefined;
 
   constructor(
     provider: ProviderName,
     kind: ProviderErrorKind,
     message: string,
-    options: { status?: number; cause?: unknown } = {},
+    options: { status?: number; cause?: unknown; rateLimit?: Record<string, string> } = {},
   ) {
     super(message, { cause: options.cause });
     this.provider = provider;
     this.kind = kind;
     this.status = options.status;
+    this.rateLimit =
+      options.rateLimit && Object.keys(options.rateLimit).length > 0
+        ? options.rateLimit
+        : undefined;
   }
 
   /** Worth trying again: the failure may be temporary. */

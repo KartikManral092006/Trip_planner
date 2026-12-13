@@ -14,28 +14,36 @@ const optionalNonEmpty = z.preprocess(
   z.string().trim().min(1).optional(),
 );
 
-const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  APP_NAME: z.string().trim().min(1),
-  CONTACT_EMAIL: z.email(),
-  // HS256 needs a key at least as long as its 256-bit output (RFC 7518, section 3.2).
-  JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
-  // The origin browsers see the app on. State-changing requests from any other origin
-  // are refused (CSRF protection), and invite links are built from it.
-  APP_ORIGIN: z
-    .url({ protocol: /^https?$/ })
-    .default('http://localhost:5173')
-    .transform((value) => new URL(value).origin),
-  // Number of reverse proxies in front of the app (0 locally). Needed so rate limits
-  // see the client's IP address rather than the proxy's.
-  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
-  // Provider keys become required in the phase that first uses them.
-  ORS_API_KEY: optionalNonEmpty,
-  GROQ_API_KEY: optionalNonEmpty,
-  LLM_MODEL: optionalNonEmpty,
-});
+const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    APP_NAME: z.string().trim().min(1),
+    CONTACT_EMAIL: z.email(),
+    // HS256 needs a key at least as long as its 256-bit output (RFC 7518, section 3.2).
+    JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
+    // The origin browsers see the app on. State-changing requests from any other origin
+    // are refused (CSRF protection), and invite links are built from it.
+    APP_ORIGIN: z
+      .url({ protocol: /^https?$/ })
+      .default('http://localhost:5173')
+      .transform((value) => new URL(value).origin),
+    // Number of reverse proxies in front of the app (0 locally). Needed so rate limits
+    // see the client's IP address rather than the proxy's.
+    TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+    // Required in production (below). Elsewhere it may be left out: travel times are then
+    // straight-line estimates, and tests never call the service anyway.
+    ORS_API_KEY: optionalNonEmpty,
+    GROQ_API_KEY: optionalNonEmpty,
+    LLM_MODEL: optionalNonEmpty,
+  })
+  .superRefine((env, ctx) => {
+    // A deployed app must not quietly fall back to estimates for every travel time.
+    if (env.NODE_ENV === 'production' && env.ORS_API_KEY === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['ORS_API_KEY'], message: 'is required in production' });
+    }
+  });
 
 export type Config = z.infer<typeof envSchema>;
 

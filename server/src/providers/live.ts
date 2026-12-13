@@ -5,7 +5,8 @@ import type { HttpDeps } from './http.ts';
 import { createNominatimProvider, NOMINATIM_RULE } from './places.nominatim.ts';
 import type { PlaceProvider } from './places.ts';
 import { createLimiter, createPostgresSlotStore } from './rateLimiter.ts';
-import { estimateOnlyRouting, type RoutingProvider } from './routing.ts';
+import { createOrsRouting, ORS_RULE } from './routing.ors.ts';
+import { estimateOnlyRouting, withEstimateFallback, type RoutingProvider } from './routing.ts';
 import { createOpenMeteoProvider, OPEN_METEO_RULE } from './weather.openmeteo.ts';
 import type { WeatherProvider } from './weather.ts';
 
@@ -27,12 +28,18 @@ export function createLiveProviders(deps: {
   prisma: PrismaClient;
   logger: Logger;
   userAgent: string;
+  /** Without a key every travel time is an estimate (allowed outside production only). */
+  orsApiKey: string | undefined;
   fetch?: typeof globalThis.fetch;
 }): Providers {
-  const { prisma, logger, userAgent } = deps;
+  const { prisma, logger, userAgent, orsApiKey } = deps;
   const http: HttpDeps = { fetch: deps.fetch ?? globalThis.fetch, logger };
   const cache = createPostgresCache(prisma);
   const store = createPostgresSlotStore(prisma);
+
+  if (orsApiKey === undefined) {
+    logger.warn('ORS_API_KEY is not set: every travel time will be a straight-line estimate');
+  }
 
   return {
     places: createNominatimProvider({
@@ -57,8 +64,24 @@ export function createLiveProviders(deps: {
         maxWaitMs: MAX_QUEUE_WAIT_MS,
       }),
     }),
-    // The openrouteservice client comes at the end of Phase 2, once ORS_API_KEY and the
-    // free-plan quotas are known. Until then every leg is a marked estimate.
-    routing: estimateOnlyRouting,
+    // Any routing failure (outage, quota, no route) becomes a marked estimate.
+    routing:
+      orsApiKey === undefined
+        ? estimateOnlyRouting
+        : withEstimateFallback(
+            createOrsRouting({
+              http,
+              cache,
+              userAgent,
+              apiKey: orsApiKey,
+              limiter: createLimiter({
+                provider: 'ors',
+                rule: ORS_RULE,
+                store,
+                maxWaitMs: MAX_QUEUE_WAIT_MS,
+              }),
+            }),
+            logger,
+          ),
   };
 }

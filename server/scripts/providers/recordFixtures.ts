@@ -12,6 +12,8 @@ import {
 } from '../../src/providers/nominatim.schema.ts';
 import { searchParams } from '../../src/providers/places.nominatim.ts';
 import type { PlaceSearch } from '../../src/providers/places.ts';
+import { routeRequest } from '../../src/providers/routing.ors.ts';
+import type { RoutePoint, TravelProfile } from '../../src/providers/routing.ts';
 import { forecastParams } from '../../src/providers/weather.openmeteo.ts';
 import { MIN_SEARCH_BOX_KM } from '../../src/services/placeService.ts';
 
@@ -98,6 +100,7 @@ const providers = createLiveProviders({
   prisma,
   logger,
   userAgent: buildUserAgent(config, appVersion()),
+  orsApiKey: config.ORS_API_KEY,
 });
 const cache = createPostgresCache(prisma);
 
@@ -151,6 +154,58 @@ try {
     request: { path: '/v1/forecast', params },
     response: raw.response,
   });
+
+  // openrouteservice: two Kyoto places from the recorded searches, by car and on foot,
+  // and one leg to a point in the middle of Lake Biwa, which no road reaches.
+  if (config.ORS_API_KEY === undefined) throw new Error('Set ORS_API_KEY in .env first.');
+  const kinkakuji: RoutePoint = { placeId: 'fixture:kinkaku-ji', lat: 35.0394, lon: 135.7292 };
+  const koryoMuseum: RoutePoint = { placeId: 'fixture:koryo-museum', lat: 35.0543, lon: 135.7508 };
+  const lakeBiwa: RoutePoint = { placeId: 'fixture:lake-biwa', lat: 35.25, lon: 136.08 };
+  const legs: {
+    file: string;
+    why: string;
+    from: RoutePoint;
+    to: RoutePoint;
+    profile: TravelProfile;
+  }[] = [
+    {
+      file: 'route-kyoto-driving.json',
+      why: 'A short drive between two Kyoto sights.',
+      from: kinkakuji,
+      to: koryoMuseum,
+      profile: 'driving',
+    },
+    {
+      file: 'route-kyoto-walking.json',
+      why: 'The same two places on foot.',
+      from: kinkakuji,
+      to: koryoMuseum,
+      profile: 'walking',
+    },
+    {
+      file: 'route-no-road.json',
+      why: 'A point in Lake Biwa with no road nearby: the "no route" answer, as cached.',
+      from: kinkakuji,
+      to: lakeBiwa,
+      profile: 'driving',
+    },
+  ];
+  for (const leg of legs) {
+    const result = await providers.routing.travel(leg.from, leg.to, leg.profile);
+    console.log(`\n${leg.file}: ${JSON.stringify(result)}`);
+    const { path, body, cacheParams } = routeRequest(leg.from, leg.to, leg.profile);
+    const raw = await cache.get(cacheKey('ors', cacheParams));
+    if (!raw) {
+      console.log('  not cached (the request failed); nothing saved');
+      continue;
+    }
+    save(`ors/${leg.file}`, {
+      why: leg.why,
+      recordedAt: raw.fetchedAt.toISOString(),
+      request: { method: 'POST', path, body },
+      response: raw.response,
+    });
+  }
 } finally {
   await prisma.$disconnect();
 }

@@ -207,3 +207,8 @@ Recorded through the live client with `npm run fixtures:record`; details in DECI
 - **Non-visitable filter (proposal 3):** "Laxman Jhula" returned only a neighbourhood and
   four road segments, so a search for it now returns nothing.
 - **Name with no match:** "Neelkanth Mahadev Temple" returned no results in either box.
+- **openrouteservice (D36):** with `ORS_API_KEY` set, the old host `api.openrouteservice.org`
+  answered 410 (it was removed on 2026-11-24). The new host `api.heigit.org` answered every
+  request with `403 {"error":"Access to this API has been disallowed"}`. No route has been
+  recorded yet, so the base URL is known but the header format, the `foot-walking` profile and
+  the rate-limit headers are still unchecked.

@@ -69,6 +69,26 @@ describe('loadConfig', () => {
   });
 });
 
+describe('ORS_API_KEY', () => {
+  it('may be left out outside production (travel times are then estimates)', () => {
+    expect(loadConfig({ ...validEnv, NODE_ENV: 'development' }).ORS_API_KEY).toBeUndefined();
+  });
+
+  it('is required in production, naming the variable but not any value', () => {
+    expect(() => loadConfig({ ...validEnv, NODE_ENV: 'production' })).toThrow(
+      /ORS_API_KEY: is required in production/,
+    );
+    expect(() => loadConfig({ ...validEnv, NODE_ENV: 'production', ORS_API_KEY: '' })).toThrow(
+      ConfigError,
+    );
+  });
+
+  it('is accepted in production when set', () => {
+    const config = loadConfig({ ...validEnv, NODE_ENV: 'production', ORS_API_KEY: 'test-key' });
+    expect(config.ORS_API_KEY).toBe('test-key');
+  });
+});
+
 describe('buildUserAgent', () => {
   it('identifies the app, its version and a contact address', () => {
     expect(buildUserAgent(validEnv, '0.1.0')).toBe('Tripwise/0.1.0 (dev@example.com)');

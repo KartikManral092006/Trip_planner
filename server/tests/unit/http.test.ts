@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ProviderError } from '../../src/providers/errors.ts';
-import { requestJson, type HttpDeps } from '../../src/providers/http.ts';
+import { rateLimitHeaders, requestJson, type HttpDeps } from '../../src/providers/http.ts';
 import type { Limiter } from '../../src/providers/rateLimiter.ts';
 import { fakeFetch, hangingResponse, jsonResponse, type Scripted } from '../helpers/fakeFetch.ts';
 import { recordingLogger } from '../helpers/logs.ts';
@@ -49,7 +49,7 @@ describe('requestJson', () => {
   it('returns the parsed body and logs one line without the query string', async () => {
     const { send, lines, fake } = setup([jsonResponse([{ ok: 1 }])]);
 
-    await expect(send()).resolves.toEqual({ status: 200, body: [{ ok: 1 }] });
+    await expect(send()).resolves.toEqual({ status: 200, body: [{ ok: 1 }], rateLimit: {} });
 
     expect(fake.calls).toHaveLength(1);
     expect(new Headers(fake.calls[0]?.init?.headers).get('User-Agent')).toBe('Test/1');
@@ -70,7 +70,7 @@ describe('requestJson', () => {
       jsonResponse([]),
     ]);
 
-    await expect(send()).resolves.toEqual({ status: 200, body: [] });
+    await expect(send()).resolves.toEqual({ status: 200, body: [], rateLimit: {} });
 
     expect(fake.calls).toHaveLength(3);
     expect(limiter.acquired).toBe(3);
@@ -123,5 +123,54 @@ describe('requestJson', () => {
     expect(init?.method).toBe('POST');
     expect(init?.body).toBe('{"coordinates":[[1,2]]}');
     expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json');
+  });
+});
+
+/*
+ * The header values below are test input for the filter, not real quotas: no service's
+ * limits are claimed here (PLAN.md rule 9).
+ */
+describe('rate-limit headers', () => {
+  const withHeaders = (status: number, headers: Record<string, string>) =>
+    new Response('{}', { status, headers: { 'Content-Type': 'application/json', ...headers } });
+
+  it('keeps only the quota headers', () => {
+    const headers = new Headers({
+      'X-RateLimit-Limit': 'test-limit',
+      'x-ratelimit-remaining': 'test-remaining',
+      'Retry-After': 'test-retry',
+      'Set-Cookie': 'session=secret',
+      'Content-Type': 'application/json',
+    });
+
+    expect(rateLimitHeaders(headers)).toEqual({
+      'x-ratelimit-limit': 'test-limit',
+      'x-ratelimit-remaining': 'test-remaining',
+      'retry-after': 'test-retry',
+    });
+  });
+
+  it('logs them with a successful answer, and leaves the field out when there are none', async () => {
+    const { send, lines } = setup([
+      withHeaders(200, { 'X-RateLimit-Remaining': 'test-remaining' }),
+      jsonResponse({}),
+    ]);
+
+    await expect(send()).resolves.toMatchObject({
+      rateLimit: { 'x-ratelimit-remaining': 'test-remaining' },
+    });
+    await send();
+
+    expect(lines[0]?.fields.rateLimit).toEqual({ 'x-ratelimit-remaining': 'test-remaining' });
+    expect(lines[1]?.fields).not.toHaveProperty('rateLimit');
+  });
+
+  it('carries them on an error and logs them', async () => {
+    const { send, lines } = setup([withHeaders(429, { 'Retry-After': 'test-retry' })]);
+
+    const error = await send().catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ status: 429, rateLimit: { 'retry-after': 'test-retry' } });
+    expect(lines[0]?.fields.rateLimit).toEqual({ 'retry-after': 'test-retry' });
   });
 });

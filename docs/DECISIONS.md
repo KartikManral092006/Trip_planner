@@ -426,6 +426,43 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   403/429, `bounded=1`, the non-visitable filter, slot queuing in Postgres, the cache, the
   8-result cap). Each made at least one test fail.
 
+### D36. openrouteservice client: new host, key refused so far
+
+- **Host:** `POST https://api.heigit.org/openrouteservice/v2/directions/{driving-car|foot-walking}`.
+  The old host `api.openrouteservice.org` was removed on 2026-11-24 (staff post, forum thread
+  8189, 25 Nov 2026); the new path comes from the staff migration table in thread 7912
+  (28 Apr 2026). On 2026-12-13 three requests to the old host got HTTP 410 with an HTML page.
+- **Key:** sent as a raw `Authorization` header, as the official JavaScript client does. It is
+  never part of a URL, cache key or log line (tested).
+- **Status on 2026-12-13: the key is refused.** Four requests to the new host each got
+  `403 {"error":"Access to this API has been disallowed"}`, with no rate-limit headers. The key
+  looks well-formed. No forum thread explains this body on the correct path: thread 8024 was a
+  wrong path, 8068 a `Quota exceeded` 403, 7535 an old key format. Live requests were stopped
+  rather than trying header variants. The answer is saved as a fixture; until the human fixes
+  access, every leg falls back to an estimate marked `estimated: true`.
+- **Pacing: provisional.** Slots 3 s apart and 500 a day, deliberately low because the real
+  quotas are unverified. Figures in a user's forum post (2,000 a day, 40 a minute) are not
+  used. The HTTP helper now logs `x-ratelimit-*` and `retry-after` headers, so the real limits
+  can be read from the first successful answers and the rule set below them.
+- **Caching:** 30 days per (from place, to place, profile). A→B and B→A are separate entries
+  (one-way streets). A leg from a place to itself is zero and sends nothing. "No route" answers
+  (codes 2009, 2010) are cached as Tripwise's own `{ noRoute }` record, so the same question is
+  not asked again; the caller gets an estimate.
+- **Other 4xx (such as this 403): not cached, not retried, and no persistent block.** Unlike
+  Nominatim (D29), a refusal here is not a usage-policy warning, and a quota 403 clears the
+  next day. **Trade-off:** while the key is refused, each leg still waits for its 3 s slot
+  before failing. Nothing calls routing yet; if planning (Phase 3 or 4) makes this slow, add a
+  short-lived "service down" flag.
+- **Configuration:** `ORS_API_KEY` is required when `NODE_ENV=production`. In development a
+  missing key logs a warning and every leg is an estimate.
+- **Terms (staff post, thread 8079, 12 Oct 2026):** results are licensed CC-BY-SA 4.0. The
+  required attribution text is in the Terms of Service at https://account.heigit.org, which
+  could not be read (it needs JavaScript). **Unverified until the human reads it.**
+- **Tests:** from the recorded 403 only. Parsing a route, cache reuse, "no route" caching and
+  header logging stay `it.todo` until real answers are recorded; no answer is made up. Four
+  deliberate bugs (swapped lat/lon, key in the URL, caching any 4xx, the old host) each made a
+  test fail.
+
 ---
 
 ## Provider rules applied
@@ -478,15 +515,18 @@ Sources: https://giscience.github.io/openrouteservice/hosted-api-restrictions (d
 - **Commercial-use terms and attribution text: unverified** (same pages).
 - Hosted limits: Directions maximum route distance 6,000 km, 50 waypoints; Matrix 3,500
   origin × destination pairs per request.
-- Base URL `https://api.openrouteservice.org`, key sent as a raw `Authorization` header: taken
-  from the official JavaScript client's code. To be confirmed by the data spike.
-- Profiles: `driving-car` is confirmed by the client README; `foot-walking` is to be confirmed by
-  the spike.
-- Request: `POST /v2/directions/{profile}` with `{"coordinates": [[lon, lat], [lon, lat]]}`.
+- **Base URL changed:** `https://api.heigit.org/openrouteservice`; `api.openrouteservice.org`
+  was removed on 2026-11-24 (D36). Key sent as a raw `Authorization` header, taken from the
+  official JavaScript client's code; not yet confirmed by a successful request.
+- Profiles: `driving-car` is confirmed by the client README; `foot-walking` is not yet
+  confirmed by a successful request.
+- Request: `POST /v2/directions/{profile}` (under the base URL) with
+  `{"coordinates": [[lon, lat], [lon, lat]]}`.
   Response: `routes[0].summary.duration` (seconds) and `.distance` (metres).
 - Documented errors: 400, 404, 405, 413, 500, 503; internal codes 2009 (no route) and 2010
   (point not found). No 429 is documented, so the client treats 401, 403 and 429 as
-  "quota or key problem: fall back to an estimate".
+  "quota or key problem: fall back to an estimate". A user report (thread 8068) shows quota
+  exhaustion also arriving as `403 {"error":"Quota exceeded"}`.
 
 ### P3. Open-Meteo
 
@@ -514,8 +554,9 @@ Sources: https://open-meteo.com/en/terms, `/en/pricing`, `/en/docs`, `/en/licenc
 
 ## Open items for the human
 
-- openrouteservice free-plan quotas and terms (P2): read them at https://account.heigit.org,
-  and add `ORS_API_KEY` to `.env` so the spike can test routing.
+- openrouteservice (D36): the key in `.env` is refused with 403. Check the key and plan at
+  https://account.heigit.org, or contact HeiGIT support. Also read the Directions quotas (per
+  day and per minute) and the attribution text from the Terms of Service.
 - Your experience level (PLAN.md section 2).
 - An empty GitHub repository, so CI can run.
 - Breached-password checking (D16) and revocable sessions (D17) are deliberate v1 gaps.

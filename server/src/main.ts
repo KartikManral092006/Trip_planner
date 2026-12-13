@@ -14,6 +14,7 @@ const providers = createLiveProviders({
   prisma,
   logger,
   userAgent: buildUserAgent(config, appVersion()),
+  orsApiKey: config.ORS_API_KEY,
 });
 
 const app = createApp({ config, prisma, placeProvider: providers.places, logger });

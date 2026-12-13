@@ -1,0 +1,11 @@
+{
+  "why": "openrouteservice's answer to a Directions request when the key is refused access. Observed on 2026-12-13 from the diagnostic request after the move to api.heigit.org.",
+  "recordedAt": "2026-12-13",
+  "request": {
+    "method": "POST",
+    "path": "/openrouteservice/v2/directions/driving-car",
+    "body": { "coordinates": [[135.7292, 35.0394], [135.7508, 35.0543]] }
+  },
+  "status": 403,
+  "response": { "error": "Access to this API has been disallowed" }
+}
