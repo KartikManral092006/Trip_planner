@@ -694,12 +694,12 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
 
 - Nominatim forbids systematic queries and downloading all points of interest in an area.
   Without a cap, one run could send up to 60 searches (15 replies × 4 calls), and loop
-  over all 22 categories, which P1 says Tripwise never does.
+  over all 21 categories, which P1 says Tripwise never does.
 - Each valid `search_places` call counts, cached or not; later ones get a `tool_limit`
   error asking the model to continue with what it found. Invalid calls do not count, since
   they never reach Nominatim. Every search still goes through the shared 1.1 s limiter and
   the 30-day cache.
-- The cap was 8 at first, under half of the 22 categories; a test fails if the setting
+- The cap was 8 at first, under half of the 21 categories; a test fails if the setting
   reaches half. It became 5 in D56, to leave replies for saving and fixing the plan.
 - An exact repeat of a search that worked is no longer run or counted (D60).
 
