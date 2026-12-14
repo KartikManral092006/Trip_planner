@@ -1013,8 +1013,16 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   is refused by the validator (`place_too_far`), and search results show `distanceKm`. A
   name many places share may now return more distant ones. Boxes still stop at ±180°
   rather than wrapping. The name-search fixtures were recorded with the old box. The test
-  provider ignores the box, and the recorder script now builds the app's boxes. Whether
-  name searches find day-trip sights in practice is not measured yet.
+  provider ignores the box, and the recorder script now builds the app's boxes.
+- **Measured, live, 2026-12-14** (run 6's Jaipur trip, destination point 26.9155° N,
+  75.8190° E; 3 Nominatim requests through the app's client):
+  - "Samode Palace" found 1 place, Samode Palace (`historic:castle`, Samode, Chomu Tehsil),
+    32.2 km out. It is outside Jaipur's own box (±0.16°), so no search found it before
+    this change. A category search for `castle` still would not.
+  - "Abhaneri" found nothing. An unbounded geocode lookup showed why: Abhaneri is mapped as
+    a village 78.9 km out, east of the name box's edge (76.42° E) and past the 60 km plan
+    limit. The box worked as intended.
+  - Two names are examples, not a measure of how many day-trip sights a name search finds.
 - **Tests** check the box against an independent formula: points 60 km away at every degree
   of bearing (every half degree in the unit tests, at Jaipur, Kyoto, Tromsø and Ushuaia)
   must be inside, and the furthest must touch the edges.
