@@ -15,6 +15,7 @@ import {
   type LlmReply,
   type LlmRequest,
 } from './llm.ts';
+import { cleanLine } from './prompt.ts';
 
 /*
  * The language model through Groq's official SDK (groq-sdk 1.6.0), read on 2026-12-13
@@ -34,6 +35,7 @@ import {
  * - Replies are parsed with Zod: a changed response shape fails loudly.
  * - One log line per attempt with model, status, timing, token counts and Groq's
  *   rate-limit headers. Never the messages: they contain member text (PLAN.md section 15).
+ *   A refused attempt also logs Groq's error type, code and message, trimmed (D58).
  * - No response cache: replies depend on the whole conversation and are not repeatable.
  */
 
@@ -144,8 +146,36 @@ const abortedError = () => new LlmError('aborted', 'The request was cancelled.')
 
 /** The body Groq sends with an error: `{ "error": { "message", "type", "code"? } }`. */
 const errorBodySchema = z.object({
-  error: z.object({ code: z.string().nullish(), type: z.string().nullish() }),
+  error: z.object({
+    message: z.string().nullish(),
+    code: z.string().nullish(),
+    type: z.string().nullish(),
+  }),
 });
+
+/** The longest Groq error message kept in a log line. */
+export const LOGGED_ERROR_MESSAGE_MAX = 300;
+
+/**
+ * Groq's own explanation of a refusal, for the log line (D58). Run 5 ended on a 413 that
+ * the status alone could not explain. Only these three fields are read: the SDK's
+ * Error.message is the whole body as JSON, and a `tool_use_failed` body also carries
+ * `failed_generation`, the model's own text, which can repeat member text. The message is
+ * cut, its control characters removed, and organization IDs masked.
+ */
+function groqErrorForLog(error: unknown): Record<string, string> | undefined {
+  if (!(error instanceof APIError)) return undefined;
+  const body = errorBodySchema.safeParse(error.error);
+  if (!body.success) return undefined;
+  const { message, type, code } = body.data.error;
+  const found: Record<string, string> = {};
+  if (type) found.type = cleanLine(type, 60);
+  if (code) found.code = cleanLine(code, 60);
+  if (message) {
+    found.message = cleanLine(message.replace(/\borg_\w+/g, 'org_…'), LOGGED_ERROR_MESSAGE_MAX);
+  }
+  return Object.keys(found).length > 0 ? found : undefined;
+}
 
 /** Groq's rate-limit headers (P4): `-requests` counts per day, `-tokens` per minute. */
 function rateLimitHeaders(headers: Headers | undefined): Record<string, string> {
@@ -374,12 +404,14 @@ export function createGroqLlm(deps: {
       const llmError = toLlmError(error);
       const headers = error instanceof APIError ? headersOf(error) : undefined;
       window = readTokenWindow(headers, now()) ?? window;
+      const groqError = groqErrorForLog(error);
       logger.warn('llm request failed', {
         ...fields,
         kind: llmError.kind,
         status: llmError.status,
         ms: Math.round(performance.now() - started),
         rateLimit: rateLimitHeaders(headers),
+        ...(groqError ? { groqError } : {}),
       });
       throw llmError;
     }

@@ -852,6 +852,35 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
 - **Checked by breaking things:** dropping the travel list, leaving out the buffer, rounding
   minutes down, removing the travel cap and raising the app cap to 40 each made a test fail.
 
+### D58. A refused Groq request logs Groq's own error message
+
+- **Why:** the fifth real run (2026-12-14, a fresh Jaipur trip set up like the Kyoto runs)
+  ended on its eleventh model call with HTTP 413, which the client maps to `bad_request`
+  and does not retry. The log showed the per-minute window full (8,000 tokens remaining)
+  and a `retry-after` of 6 s, so Groq refused the request on its size, not on the window.
+  "Input plus the 4,096-token output cap is over 8,000" does not explain it on its own:
+  the call before it sent 5,187 input tokens with the same cap and was answered. Groq's error
+  message would say what it counted, but the log line held only the status and headers.
+- **Change:** the `llm request failed` line now carries `groqError` with the `type`, `code`
+  and `message` fields of Groq's error body. The message is cut to 300 characters, control
+  characters become spaces, and organization IDs (`org_…`) are masked.
+- **Only those three fields.** The SDK's own `Error.message` is the whole body as JSON,
+  and a `tool_use_failed` body carries `failed_generation`, the model's own text, which can
+  repeat member text. Neither is logged. A test puts member text in `failed_generation` and
+  checks that no log line contains it.
+- **Risk accepted:** Groq could quote part of a request in an error message. The cut keeps
+  that short; PLAN.md section 15 allows logging errors, not prompts.
+- **Checked by breaking things:** dropping the field, logging the whole body, removing the
+  masking and removing the cut each made a test fail.
+- **Run 5, measured:** 10 model replies, 35,913 input and 8,700 output tokens, 313.7 s. Five
+  searches (one an exact repeat of `category: castle`, two by name for Amber Fort and Hawa
+  Mahal); the sixth, for restaurants, was refused by the search cap, so the plan had no
+  food places and used City Palace for "lunch". The first save came on reply 7 with 6
+  errors (City Palace 4 times, Amber Fort twice, days 1 and 2 over 6 h, two gaps too
+  short). Then 3 travel lookups, all straight-line estimates because openrouteservice
+  still refuses the key (403). Waits for the token limit before replies grew from 8.5 s to
+  55 s. No plan without errors.
+
 ---
 
 ## Provider rules applied

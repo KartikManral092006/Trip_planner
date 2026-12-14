@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   createGroqLlm,
+  LOGGED_ERROR_MESSAGE_MAX,
   PACING_MARGIN_TOKENS,
   readTokenWindow,
   tokenWaitMs,
@@ -306,6 +307,87 @@ describe('failures', () => {
   it('treats any other refusal as a bad request', async () => {
     const { llm } = setup([jsonResponse(errorBody(null, 'messages: bad'), 400)]);
     expect(await failure(llm.complete(REQUEST))).toMatchObject({ kind: 'bad_request' });
+  });
+
+  it("logs Groq's error type, code and message, with organization IDs masked (D58)", async () => {
+    // A made-up body in Groq's error shape (P4), not a recording: run 5's 413 was not kept.
+    const { llm, fake, lines } = setup([
+      jsonResponse(
+        {
+          error: {
+            message: 'Request too large for organization org_01abcXYZ: Limit 8000, Requested 9400.',
+            type: 'tokens',
+            code: 'rate_limit_exceeded',
+          },
+        },
+        413,
+      ),
+    ]);
+    const error = await failure(llm.complete(REQUEST));
+
+    expect(error).toMatchObject({ kind: 'bad_request', status: 413 });
+    expect(fake.calls).toHaveLength(1);
+    expect(lines).toEqual([
+      {
+        level: 'warn',
+        message: 'llm request failed',
+        fields: expect.objectContaining({
+          status: 413,
+          groqError: {
+            type: 'tokens',
+            code: 'rate_limit_exceeded',
+            message: 'Request too large for organization org_…: Limit 8000, Requested 9400.',
+          },
+        }) as unknown,
+      },
+    ]);
+    expect(JSON.stringify(lines)).not.toContain('org_01abcXYZ');
+  });
+
+  it("never logs the model's failed generation, only Groq's message about it", async () => {
+    const { llm, lines } = setup([
+      jsonResponse(
+        {
+          error: {
+            message: 'Failed to call a function.',
+            type: 'invalid_request_error',
+            code: 'tool_use_failed',
+            failed_generation: `<function=search_places>{"name": "${SECRET_TEXT}"`,
+          },
+        },
+        400,
+      ),
+    ]);
+    await failure(llm.complete(REQUEST));
+
+    expect(lines[0]?.fields.groqError).toEqual({
+      type: 'invalid_request_error',
+      code: 'tool_use_failed',
+      message: 'Failed to call a function.',
+    });
+    expect(JSON.stringify(lines)).not.toContain(SECRET_TEXT);
+  });
+
+  it('cuts a long error message and removes its control characters', async () => {
+    const message = `line one\u001b[31m\nline two ${'x'.repeat(500)}`;
+    const { llm, lines } = setup([jsonResponse(errorBody(null, message), 400)]);
+    await failure(llm.complete(REQUEST));
+
+    const logged = (lines[0]?.fields.groqError as { message: string }).message;
+    expect(logged).toHaveLength(LOGGED_ERROR_MESSAGE_MAX);
+    expect(logged).toMatch(/^line one \[31m line two x+…$/);
+  });
+
+  it("adds no Groq error when the body is not in Groq's error shape", async () => {
+    const { llm, lines } = setup([
+      jsonResponse({}, 500),
+      jsonResponse({ detail: 'busy' }, 502),
+      jsonResponse({}, 503),
+    ]);
+    await failure(llm.complete(REQUEST));
+
+    expect(lines).toHaveLength(3);
+    for (const line of lines) expect(line.fields).not.toHaveProperty('groqError');
   });
 
   it('fails loudly when the reply has an unexpected shape', async () => {
