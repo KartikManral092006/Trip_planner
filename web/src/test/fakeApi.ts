@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { Trip } from '../api/trips.ts';
 
 /*
  * A stand-in for the API in tests: replaces fetch with answers set up per test, records
@@ -89,6 +90,13 @@ export const signedOut: Reply = {
 
 export const signedIn: Reply = { status: 200, body: { user: ALEX } };
 
+export const noTrips: Reply = { status: 200, body: { trips: [] } };
+
+export const tripNotFound: Reply = {
+  status: 404,
+  body: { error: { code: 'TRIP_NOT_FOUND', message: 'Trip not found.' } },
+};
+
 export const apiError = (
   status: number,
   code: string,
@@ -98,3 +106,25 @@ export const apiError = (
   status,
   body: { error: { code, message, ...(details === undefined ? {} : { details }) } },
 });
+
+/** A trip as the API returns it, with the fields a test cares about overridden. */
+export function aTrip(overrides: Partial<Trip> & Pick<Trip, 'id'>): Trip {
+  return {
+    title: 'Jaipur with college friends',
+    destination: {
+      name: 'Jaipur',
+      ref: 'nominatim:R1950421',
+      lat: 26.9154576,
+      lon: 75.8189817,
+      // Run 6's Jaipur trip: the destination point, its box grown to ±0.16° (D30).
+      bbox: { south: 26.7554576, west: 75.6589817, north: 27.0754576, east: 75.9789817 },
+    },
+    startDate: '2027-01-15',
+    endDate: '2027-01-17',
+    currency: 'INR',
+    status: 'draft',
+    createdAt: '2026-12-14T10:00:00.000Z',
+    myRole: 'owner',
+    ...overrides,
+  };
+}

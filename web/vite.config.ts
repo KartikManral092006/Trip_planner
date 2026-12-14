@@ -16,5 +16,9 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // West of UTC, where a date read at UTC midnight shows as the day before if any code
+    // forgets that trip dates have no time zone. Fixed, so results do not depend on the
+    // machine running the tests.
+    env: { TZ: 'America/Los_Angeles' },
   },
 });

@@ -1,6 +1,7 @@
+import { notifyManager } from '@tanstack/react-query';
 import { screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { apiError, deferred, fakeApi, signedIn, signedOut } from './test/fakeApi.ts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { apiError, deferred, fakeApi, noTrips, signedIn, signedOut } from './test/fakeApi.ts';
 import { renderApp } from './test/renderApp.tsx';
 
 const location = () => screen.getByTestId('location').textContent;
@@ -15,7 +16,7 @@ describe('signed-in pages', () => {
 
   it('say they are checking the sign-in while they wait', async () => {
     const answer = deferred();
-    fakeApi({ 'GET /api/auth/me': answer.route });
+    fakeApi({ 'GET /api/auth/me': answer.route, 'GET /api/trips': noTrips });
     renderApp('/');
     expect(await screen.findByText('Checking your sign-in…')).toBeInTheDocument();
     answer.release(signedIn);
@@ -29,6 +30,7 @@ describe('signed-in pages', () => {
         ++calls === 1
           ? apiError(503, 'SERVICE_UNAVAILABLE', 'The database is not answering.')
           : signedIn,
+      'GET /api/trips': noTrips,
     });
     const { user } = renderApp('/');
     const alert = await screen.findByRole('alert');
@@ -42,7 +44,7 @@ describe('signed-in pages', () => {
 
 describe('the page frame', () => {
   it('has a skip link to the main content and credits the data providers', async () => {
-    fakeApi({ 'GET /api/auth/me': signedIn });
+    fakeApi({ 'GET /api/auth/me': signedIn, 'GET /api/trips': noTrips });
     renderApp('/');
     await screen.findByRole('heading', { level: 1, name: 'My trips' });
     expect(screen.getByRole('link', { name: 'Skip to main content' })).toHaveAttribute(
@@ -57,6 +59,7 @@ describe('the page frame', () => {
     const api = fakeApi({
       'GET /api/auth/me': signedIn,
       'POST /api/auth/logout': { status: 204 },
+      'GET /api/trips': noTrips,
     });
     const { user, queryClient } = renderApp('/');
     queryClient.setQueryData(['trips'], ['a trip of the person signing out']);
@@ -69,12 +72,35 @@ describe('the page frame', () => {
     expect(api.sent('POST /api/auth/logout')[0]?.headers['x-tripwise-csrf']).toBe('1');
   });
 
+  describe('when the cache announces the sign-out at once', () => {
+    // TanStack Query tells components about a change in a setTimeout(0), so in the test
+    // above the new page usually renders first. Here it tells them at once: the worst
+    // order. With React Router's transitions on, the members-only page would see nobody
+    // signed in before the page change and send the person to /login?next=/ (see
+    // lib/router.ts).
+    afterEach(() => notifyManager.setScheduler((callback) => setTimeout(callback, 0)));
+
+    it('still lands on the plain sign-in page', async () => {
+      notifyManager.setScheduler((callback) => callback());
+      fakeApi({
+        'GET /api/auth/me': signedIn,
+        'POST /api/auth/logout': { status: 204 },
+        'GET /api/trips': noTrips,
+      });
+      const { user } = renderApp('/');
+      await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+      expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
+      expect(location()).toBe('/login');
+    });
+  });
+
   it('says so when signing out fails, and keeps the person signed in', async () => {
     fakeApi({
       'GET /api/auth/me': signedIn,
       'POST /api/auth/logout': () => {
         throw new TypeError('Failed to fetch');
       },
+      'GET /api/trips': noTrips,
     });
     const { user } = renderApp('/');
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));

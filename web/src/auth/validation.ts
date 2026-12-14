@@ -5,6 +5,8 @@
  * just the user's email address.
  */
 
+import { plainTextProblem } from '../lib/plainText.ts';
+
 export const PASSWORD_MIN_LENGTH = 15;
 export const PASSWORD_MAX_LENGTH = 128;
 export const DISPLAY_NAME_MAX_LENGTH = 60;
@@ -44,12 +46,12 @@ export function validateRegister(input: {
   password: string;
 }): FieldErrors<'displayName' | 'email' | 'password'> {
   const errors: FieldErrors<'displayName' | 'email' | 'password'> = {};
-  const name = input.displayName.trim();
-  if (name === '') errors.displayName = 'Enter the name your group will see.';
-  else if (name.length > DISPLAY_NAME_MAX_LENGTH) {
-    errors.displayName = `Use at most ${DISPLAY_NAME_MAX_LENGTH} characters.`;
-  } else if (/\p{Cc}/u.test(name))
-    errors.displayName = 'Use letters, numbers and punctuation only.';
+  const name = plainTextProblem(
+    input.displayName,
+    DISPLAY_NAME_MAX_LENGTH,
+    'Enter the name your group will see.',
+  );
+  if (name) errors.displayName = name;
 
   const email = checkEmail(input.email);
   if (email) errors.email = email;

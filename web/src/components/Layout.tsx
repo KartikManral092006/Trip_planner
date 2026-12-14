@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet } from 'react-router';
 import { useLogout, useSession } from '../auth/session.ts';
 import { quietButton } from '../lib/ui.ts';
 import { SiteFooter } from './SiteFooter.tsx';
@@ -55,7 +55,6 @@ function SiteHeader() {
 
 function SignOut({ name }: { name: string }) {
   const logout = useLogout();
-  const navigate = useNavigate();
   return (
     <div className="flex min-w-0 items-center gap-2">
       <span className="hidden max-w-40 truncate text-muted sm:inline" title={name}>
@@ -65,9 +64,7 @@ function SignOut({ name }: { name: string }) {
         type="button"
         className={quietButton}
         disabled={logout.isPending}
-        onClick={() =>
-          logout.mutate(undefined, { onSuccess: () => void navigate('/login', { replace: true }) })
-        }
+        onClick={() => logout.mutate()}
       >
         {logout.isPending ? 'Signing out…' : 'Sign out'}
       </button>

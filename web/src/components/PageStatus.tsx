@@ -13,19 +13,25 @@ export function PageLoading({ label }: { label: string }) {
   );
 }
 
-/** A whole page that could not load, with a way to try again. */
+/**
+ * Data that could not load, with a way to try again. The title is the page's h1, or an
+ * h2 when the page already has its own heading.
+ */
 export function PageError({
   title,
   message,
   onRetry,
+  level = 1,
 }: {
   title: string;
   message: string;
   onRetry: () => void;
+  level?: 1 | 2;
 }) {
+  const Heading = level === 1 ? 'h1' : 'h2';
   return (
     <div role="alert" className="flex max-w-prose flex-col items-start gap-4">
-      <h1 className="text-2xl font-bold">{title}</h1>
+      <Heading className="text-2xl font-bold">{title}</Heading>
       <p>{message}</p>
       <button type="button" className={primaryButton} onClick={onRetry}>
         Try again

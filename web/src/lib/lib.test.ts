@@ -43,7 +43,7 @@ describe('shouldRetry', () => {
 
   it('does not retry an answer that will be the same next time', () => {
     expect(shouldRetry(0, new ApiError(403, 'FORBIDDEN', 'x'))).toBe(false);
-    expect(shouldRetry(0, new ApiError(404, 'NOT_FOUND', 'x'))).toBe(false);
+    expect(shouldRetry(0, new ApiError(404, 'TRIP_NOT_FOUND', 'x'))).toBe(false);
     expect(shouldRetry(0, new ApiError(429, 'RATE_LIMITED', 'x'))).toBe(false);
   });
 });

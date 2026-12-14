@@ -1,7 +1,16 @@
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { NETWORK_MESSAGE } from '../api/client.ts';
-import { ALEX, apiError, deferred, fakeApi, signedIn, signedOut } from '../test/fakeApi.ts';
+import {
+  ALEX,
+  apiError,
+  deferred,
+  fakeApi,
+  noTrips,
+  signedIn,
+  signedOut,
+  tripNotFound,
+} from '../test/fakeApi.ts';
 import { renderApp } from '../test/renderApp.tsx';
 
 const location = () => screen.getByTestId('location').textContent;
@@ -42,6 +51,7 @@ describe('LoginPage', () => {
     const api = fakeApi({
       'GET /api/auth/me': signedOut,
       'POST /api/auth/login': { status: 200, body: { user: ALEX } },
+      'GET /api/trips': noTrips,
     });
     const { user, queryClient } = renderApp('/login');
     queryClient.setQueryData(['trips'], ['a trip left from an earlier session']);
@@ -51,7 +61,8 @@ describe('LoginPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'My trips' })).toBeInTheDocument();
     expect(location()).toBe('/');
     expect(screen.getByText('Alex Rivera')).toBeInTheDocument();
-    expect(queryClient.getQueryData(['trips'])).toBeUndefined();
+    // The list now holds the API's answer for Alex, not what was cached before.
+    expect(queryClient.getQueryData(['trips'])).toEqual([]);
     expect(api.sent('POST /api/auth/login')[0]?.body).toEqual({
       email: 'alex@example.com',
       password: 'blue kites over the ghats',
@@ -59,7 +70,11 @@ describe('LoginPage', () => {
   });
 
   it('goes back to the page the person came from', async () => {
-    fakeApi({ 'GET /api/auth/me': signedOut, 'POST /api/auth/login': signedIn });
+    fakeApi({
+      'GET /api/auth/me': signedOut,
+      'POST /api/auth/login': signedIn,
+      'GET /api/trips/abc': tripNotFound,
+    });
     const { user } = renderApp('/login?next=%2Ftrips%2Fabc%3Ftab%3Dplan');
     await fillIn(user, 'alex@example.com', 'blue kites over the ghats');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -67,7 +82,11 @@ describe('LoginPage', () => {
   });
 
   it('never follows ?next= to another site', async () => {
-    fakeApi({ 'GET /api/auth/me': signedOut, 'POST /api/auth/login': signedIn });
+    fakeApi({
+      'GET /api/auth/me': signedOut,
+      'POST /api/auth/login': signedIn,
+      'GET /api/trips': noTrips,
+    });
     const { user } = renderApp('/login?next=%2F%2Fevil.example%2F');
     await fillIn(user, 'alex@example.com', 'blue kites over the ghats');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -112,7 +131,11 @@ describe('LoginPage', () => {
 
   it('shows that it is working and cannot be sent twice', async () => {
     const answer = deferred();
-    const api = fakeApi({ 'GET /api/auth/me': signedOut, 'POST /api/auth/login': answer.route });
+    const api = fakeApi({
+      'GET /api/auth/me': signedOut,
+      'POST /api/auth/login': answer.route,
+      'GET /api/trips': noTrips,
+    });
     const { user } = renderApp('/login');
     await fillIn(user, 'alex@example.com', 'blue kites over the ghats');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -127,7 +150,7 @@ describe('LoginPage', () => {
   });
 
   it('sends someone already signed in on to where they were going', async () => {
-    fakeApi({ 'GET /api/auth/me': signedIn });
+    fakeApi({ 'GET /api/auth/me': signedIn, 'GET /api/trips/abc': tripNotFound });
     renderApp('/login?next=%2Ftrips%2Fabc');
     await waitFor(() => expect(location()).toBe('/trips/abc'));
   });

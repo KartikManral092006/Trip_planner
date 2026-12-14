@@ -11,6 +11,14 @@ export function shouldRetry(failureCount: number, error: Error): boolean {
   return !(error instanceof ApiError) || error.status === 0 || error.status >= 500;
 }
 
+/**
+ * An answer counts as fresh for 30 seconds, so opening a page right after the data was
+ * read or saved (a trip just created, say) does not fetch it again at once.
+ */
+export const STALE_TIME_MS = 30_000;
+
 export function createQueryClient(): QueryClient {
-  return new QueryClient({ defaultOptions: { queries: { retry: shouldRetry } } });
+  return new QueryClient({
+    defaultOptions: { queries: { retry: shouldRetry, staleTime: STALE_TIME_MS } },
+  });
 }

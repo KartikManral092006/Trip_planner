@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router';
 import { fetchCurrentUser, login, logout, register, type User } from '../api/auth.ts';
 
 /*
@@ -33,7 +34,22 @@ export function useRegister() {
   return useMutation({ mutationFn: register, onSuccess: startSession });
 }
 
+/**
+ * Signs out and goes to the sign-in page. The page change happens here, in the mutation's
+ * own callback: a callback passed to mutate() is skipped once its component unmounts, and
+ * the Sign out button unmounts as soon as nobody is signed in. The page change is an
+ * urgent update (lib/router.ts), so it renders no later than the cleared session, and
+ * RequireAuth never sees the page being left with nobody signed in (which would send the
+ * person to /login?next= that page).
+ */
 export function useLogout() {
   const startSession = useStartSession();
-  return useMutation({ mutationFn: logout, onSuccess: () => startSession(null) });
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: logout,
+    onSuccess: () => {
+      void navigate('/login', { replace: true });
+      startSession(null);
+    },
+  });
 }

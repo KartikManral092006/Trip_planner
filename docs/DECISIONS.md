@@ -1097,6 +1097,45 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   openrouteservice gets a plain "Travel times by openrouteservice" link until its required
   wording is read (P2, open item).
 
+### D66. My trips and creating a trip
+
+- **Destination lookup on submit only** (P1: no search-as-you-type). The form sends the
+  typed destination with the trip; when it matches several places, the API answers 409 with
+  the candidates (PLAN.md section 11: "let the user choose"), the page lists them as radio buttons, and the
+  trip is sent again with the chosen `destinationRef`. The server caches geocoding answers
+  for 30 days, so the second request does not reach Nominatim again. Editing the
+  destination drops the list.
+- **Currency is not on the form:** PLAN.md section 13 lists name, destination and dates;
+  the API defaults to INR and the owner can change it later (PATCH /trips/:id).
+- **The list:** trips whose last day is today or later are "Coming up", soonest first, on a
+  route line like the sign-in page's (the next trip is the filled stop); the rest are
+  "Past", latest first. "Today" is the person's local date.
+- **Trip status is not shown:** no server code changes it from `draft` yet (checked on
+  2026-12-14), so it would say nothing. Whether accepting a plan should change it is for a
+  later step.
+- **Dates** are shown with one fixed locale (`en-IN`: "15–17 Jan 2027") at UTC, so every
+  member sees the same dates and none moves by a day. Web tests run with
+  `TZ=America/Los_Angeles`, west of UTC, where a time-zone slip would show; on this
+  machine (east of UTC) such a slip passed unnoticed until then.
+- **Cached answers count as fresh for 30 s** (TanStack's default is 0), so opening a trip
+  right after creating it does not fetch it again.
+- **A missing trip and a trip the person is not in** both show "Trip not found": the API
+  answers 404 `TRIP_NOT_FOUND` for both (D19), and the page does not try to tell them apart.
+
+### D67. Page changes render at once, not as React transitions
+
+- **Choice:** `useTransitions: false` on the router (`web/src/lib/router.ts`). React Router
+  8 otherwise wraps every page change in `React.startTransition` (read in the installed
+  8.5.4 source and its docs, 2026-12-14).
+- **Why:** on sign-out the session is cleared and the page changes to /login. As a
+  transition, the page change could render after the cleared session, so the members-only
+  page still on screen saw nobody signed in and redirected to `/login?next=<that page>`.
+  The next person to sign in on that device would then be sent to the previous person's
+  trip. Whether it happened depended on timing; a test now forces the worst order (TanStack
+  told to notify at once) and fails without this option.
+- **Trade-off:** no Suspense-style transitions between pages. The app uses no Suspense or
+  lazy routes, so nothing is lost now; revisit if it starts to.
+
 ---
 
 ## Provider rules applied
