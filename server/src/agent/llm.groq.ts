@@ -30,6 +30,9 @@ import { cleanLine } from './prompt.ts';
  * - Calls are paced to Groq's tokens-per-minute limit (D54): its headers say how many tokens
  *   are left, the window refills evenly, and a call that would not fit waits for it instead
  *   of being refused with 429.
+ * - Groq counts the output limit as part of a request, so the limit sent is lowered so that
+ *   the estimated input plus the limit fits the per-minute limit; otherwise Groq refuses
+ *   with 413 even when the window is full (D59).
  * - The names (never the values) of the usage fields Groq sends are logged, to see where it
  *   reports cached tokens (P4).
  * - Replies are parsed with Zod: a changed response shape fails loudly.
@@ -93,6 +96,37 @@ const replySchema = z.object({
  * waits out.
  */
 export const PACING_MARGIN_TOKENS = 1_500;
+
+/**
+ * Groq counts a request as its input plus `max_completion_tokens`, and refuses with 413 one
+ * that exceeds the whole per-minute limit (measured in run 6: "Limit 8000, Requested 9985"
+ * for about 5,889 input tokens and a 4,096 cap, D59). So the cap is lowered to fit, leaving
+ * this much room for error in the input estimate.
+ */
+export const TPM_SAFETY_TOKENS = 256;
+
+/**
+ * Below this, the request is not sent: a reply that small is likely to be cut off before
+ * its tool call (gpt-oss spends hundreds of tokens reasoning first), wasting one of the
+ * run's replies. A first guess, not measured.
+ */
+export const MIN_OUTPUT_TOKENS = 512;
+
+/**
+ * The output limit to send: the loop's limit, lowered so that the estimated input plus the
+ * limit fits Groq's per-minute token limit. Unchanged until Groq has reported its limit, or
+ * when the loop gives no estimate.
+ */
+export function outputLimitFor(
+  request: Pick<LlmRequest, 'maxOutputTokens' | 'estimatedInputTokens'>,
+  tokensPerMinute: number | undefined,
+): number {
+  if (tokensPerMinute === undefined || request.estimatedInputTokens === undefined) {
+    return request.maxOutputTokens;
+  }
+  const room = tokensPerMinute - request.estimatedInputTokens - TPM_SAFETY_TOKENS;
+  return Math.min(request.maxOutputTokens, room);
+}
 
 /** Groq's tokens-per-minute window, as its last answer reported it. */
 export interface TokenWindow {
@@ -256,6 +290,14 @@ function toLlmError(error: unknown): LlmError {
     if (status === 401 || status === 403) {
       return new LlmError('auth', 'Groq refused the API key.', options);
     }
+    if (status === 413) {
+      // Groq: "Request too large ... on tokens per minute (TPM)" (D59).
+      return new LlmError(
+        'too_large',
+        "The request is larger than Groq's per-minute token limit.",
+        options,
+      );
+    }
     const body = errorBodySchema.safeParse(error.error);
     if (status === 400 && body.success && body.data.error.code === 'tool_use_failed') {
       return new LlmError(
@@ -336,9 +378,27 @@ export function createGroqLlm(deps: {
     : {};
 
   async function attempt(request: LlmRequest, attemptNo: number): Promise<LlmReply> {
+    const maxOutputTokens = outputLimitFor(request, window?.limit);
+    const fields = {
+      provider: 'groq',
+      model,
+      attempt: attemptNo,
+      // Logged to compare with Groq's count afterwards (D59).
+      ...(request.estimatedInputTokens === undefined
+        ? {}
+        : { estimatedInputTokens: request.estimatedInputTokens }),
+      maxOutputTokens,
+    };
+    if (maxOutputTokens < MIN_OUTPUT_TOKENS) {
+      // Checked before taking a limiter slot: nothing is sent.
+      logger.warn('llm request not sent: too large for the token limit', fields);
+      throw new LlmError(
+        'too_large',
+        "The conversation leaves too little of Groq's per-minute token limit for a reply.",
+      );
+    }
     await limiter.acquire();
     const started = performance.now();
-    const fields = { provider: 'groq', model, attempt: attemptNo };
     try {
       const { data, response } = await client.chat.completions
         .create(
@@ -354,7 +414,7 @@ export function createGroqLlm(deps: {
               },
             })),
             tool_choice: 'auto',
-            max_completion_tokens: request.maxOutputTokens,
+            max_completion_tokens: maxOutputTokens,
             temperature: GROQ_DEFAULTS.temperature,
             ...reasoningParams,
           },

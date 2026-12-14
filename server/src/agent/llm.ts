@@ -49,7 +49,57 @@ export interface LlmRequest {
   messages: readonly LlmMessage[];
   tools: readonly LlmToolSpec[];
   maxOutputTokens: number;
+  /**
+   * The loop's estimate of this request's input tokens (estimateInputTokens). A provider
+   * that counts the output limit against a per-minute token limit lowers the limit to fit
+   * (D59).
+   */
+  estimatedInputTokens?: number;
   signal?: AbortSignal;
+}
+
+/**
+ * Measured on 55 intervals between model calls in runs 2 to 6 (D59): the input tokens a
+ * request added over the one before, against the characters appended in between. Characters
+ * ÷ 2.5 plus 15 per message never fell short by more than 1 token, and was on average 34
+ * over (at most 368, for a long save report).
+ */
+export const TOKEN_ESTIMATE = { charsPerToken: 2.5, tokensPerMessage: 15 } as const;
+
+function messageChars(message: LlmMessage): number {
+  switch (message.role) {
+    case 'system':
+    case 'user':
+      return message.content.length;
+    case 'assistant':
+      return (
+        (message.content ?? '').length +
+        message.toolCalls.reduce((sum, call) => sum + call.name.length + call.arguments.length, 0)
+      );
+    case 'tool':
+      return message.name.length + message.content.length;
+  }
+}
+
+/**
+ * The input tokens of a request: the provider's exact count for the conversation as it was
+ * at the last answered request, plus an estimate for the messages appended since. Without
+ * an earlier count, everything is estimated, tool schemas included; prose takes fewer tokens
+ * per character than the JSON this was measured on, so that errs high.
+ */
+export function estimateInputTokens(
+  messages: readonly LlmMessage[],
+  tools: readonly LlmToolSpec[],
+  known: { tokens: number; messageCount: number } | null,
+): number {
+  const added = known ? messages.slice(known.messageCount) : messages;
+  let chars = known ? 0 : JSON.stringify(tools).length;
+  for (const message of added) chars += messageChars(message);
+  return (
+    (known?.tokens ?? 0) +
+    Math.ceil(chars / TOKEN_ESTIMATE.charsPerToken) +
+    TOKEN_ESTIMATE.tokensPerMessage * added.length
+  );
 }
 
 export interface LlmClient {
@@ -69,6 +119,11 @@ export type LlmErrorKind =
   | 'auth'
   /** The model wrote a tool call the provider could not parse (Groq: `tool_use_failed`). */
   | 'malformed_tool_call'
+  /**
+   * The request would not fit the provider's per-minute token limit even with an empty
+   * window (Groq: HTTP 413), or leaves too little room for a reply to be worth sending.
+   */
+  | 'too_large'
   /** Any other refused request (HTTP 4xx): a bug in what we sent. */
   | 'bad_request'
   | 'timeout'

@@ -2,9 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createGroqLlm,
   LOGGED_ERROR_MESSAGE_MAX,
+  MIN_OUTPUT_TOKENS,
+  outputLimitFor,
   PACING_MARGIN_TOKENS,
   readTokenWindow,
   tokenWaitMs,
+  TPM_SAFETY_TOKENS,
 } from '../../src/agent/llm.groq.ts';
 import { LlmError, type LlmRequest } from '../../src/agent/llm.ts';
 import { ProviderError } from '../../src/providers/errors.ts';
@@ -325,7 +328,7 @@ describe('failures', () => {
     ]);
     const error = await failure(llm.complete(REQUEST));
 
-    expect(error).toMatchObject({ kind: 'bad_request', status: 413 });
+    expect(error).toMatchObject({ kind: 'too_large', status: 413 });
     expect(fake.calls).toHaveLength(1);
     expect(lines).toEqual([
       {
@@ -519,5 +522,67 @@ describe('pacing to the tokens-per-minute limit (D54)', () => {
       'usage.prompt_tokens_details.cached_tokens',
       'usage.completion_tokens_details.reasoning_tokens',
     ]);
+  });
+});
+
+describe('the output limit fits the per-minute token limit (D59)', () => {
+  // Groq counts input plus max_completion_tokens; run 6 was refused with "Limit 8000,
+  // Requested 9985" for about 5,889 input tokens and a 4,096 cap.
+  const fullWindow = { 'x-ratelimit-limit-tokens': '8000', 'x-ratelimit-remaining-tokens': '8000' };
+
+  it('lowers the limit to the per-minute limit minus the input estimate and a margin', () => {
+    const request = { maxOutputTokens: 4096, estimatedInputTokens: 6000 };
+    expect(outputLimitFor(request, 8000)).toBe(8000 - 6000 - TPM_SAFETY_TOKENS);
+    expect(outputLimitFor({ ...request, estimatedInputTokens: 2000 }, 8000)).toBe(4096);
+    expect(outputLimitFor({ maxOutputTokens: 4096 }, 8000)).toBe(4096);
+    expect(outputLimitFor(request, undefined)).toBe(4096);
+  });
+
+  it('sends the lowered limit once Groq has reported its per-minute limit', async () => {
+    const { llm, body, lines } = setup([
+      withHeaders(jsonResponse(toolCallReply), fullWindow),
+      jsonResponse(toolCallReply),
+    ]);
+    await llm.complete({ ...REQUEST, estimatedInputTokens: 6000 });
+    await llm.complete({ ...REQUEST, estimatedInputTokens: 6000 });
+
+    // Before any answer the limit is unknown, so the first request keeps the loop's limit.
+    expect(body(0).max_completion_tokens).toBe(4096);
+    expect(body(1).max_completion_tokens).toBe(8000 - 6000 - TPM_SAFETY_TOKENS);
+    expect(lines[1]?.fields).toMatchObject({
+      estimatedInputTokens: 6000,
+      maxOutputTokens: 8000 - 6000 - TPM_SAFETY_TOKENS,
+    });
+  });
+
+  it('sends nothing when too little room is left, and says so', async () => {
+    const { llm, fake, acquire, lines } = setup([
+      withHeaders(jsonResponse(toolCallReply), fullWindow),
+    ]);
+    await llm.complete(REQUEST);
+    const tooBig = 8000 - TPM_SAFETY_TOKENS - MIN_OUTPUT_TOKENS + 1;
+    const error = await failure(llm.complete({ ...REQUEST, estimatedInputTokens: tooBig }));
+
+    expect(error).toMatchObject({ kind: 'too_large' });
+    expect(fake.calls).toHaveLength(1);
+    expect(acquire).toHaveBeenCalledTimes(1);
+    expect(lines[1]).toMatchObject({
+      level: 'warn',
+      message: 'llm request not sent: too large for the token limit',
+      fields: { estimatedInputTokens: tooBig, maxOutputTokens: MIN_OUTPUT_TOKENS - 1 },
+    });
+  });
+
+  it('still sends a request that leaves exactly the minimum', async () => {
+    const { llm, fake, body } = setup([
+      withHeaders(jsonResponse(toolCallReply), fullWindow),
+      jsonResponse(toolCallReply),
+    ]);
+    await llm.complete(REQUEST);
+    const justFits = 8000 - TPM_SAFETY_TOKENS - MIN_OUTPUT_TOKENS;
+    await llm.complete({ ...REQUEST, estimatedInputTokens: justFits });
+
+    expect(fake.calls).toHaveLength(2);
+    expect(body(1).max_completion_tokens).toBe(MIN_OUTPUT_TOKENS);
   });
 });

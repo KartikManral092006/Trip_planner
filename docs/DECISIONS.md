@@ -701,6 +701,7 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   the 30-day cache.
 - The cap was 8 at first, under half of the 22 categories; a test fails if the setting
   reaches half. It became 5 in D56, to leave replies for saving and fixing the plan.
+- An exact repeat of a search that worked is no longer run or counted (D60).
 
 ### D51. Groq client
 
@@ -881,6 +882,61 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   still refuses the key (403). Waits for the token limit before replies grew from 8.5 s to
   55 s. No plan without errors.
 
+### D59. The output limit is lowered to fit Groq's per-minute token limit (decided by the human)
+
+- **Why:** the sixth real run (2026-12-14, a fresh Jaipur trip set up like run 5) ended
+  on a 413 too, and this time the log held Groq's message: "Request too large ... on
+  tokens per minute (TPM): Limit 8000, Requested 9985". The conversation was about 5,889
+  tokens (the previous call's 5,859 plus a short note), and 5,889 + the 4,096 output cap =
+  9,985. **Groq counts a request as its input plus `max_completion_tokens`**, so once the
+  input passes about 3,900 tokens, a 4,096 cap is over the whole per-minute limit. Runs 5
+  and 6 both ended at 5,200 to 5,900 input tokens.
+- **Groq does not apply this consistently:** the call just before, of nearly the same size
+  (5,859 + 4,096), was answered, and a 429 for the identical request a moment earlier said
+  "Requested 6718". The fix follows the count in Groq's 413 message, the stricter of the two.
+- **How:** the loop sends an estimate of each request's input with it: Groq's exact count
+  for the last answered request, plus characters ÷ 2.5 and 15 tokens per message for what
+  was appended since. Measured on 55 intervals from runs 2 to 6, that estimate was never
+  more than 1 token low, 34 high on average and at most 368 high (after a long save
+  report). The Groq client sends `min(loop's limit, per-minute limit − estimate − 256)`,
+  the 256 being room for estimation error not seen yet. The per-minute limit comes from
+  Groq's headers, so the first request of a process keeps the loop's limit; it is far too
+  small to matter.
+- **Too little room:** below 512 output tokens the request is not sent and the run ends with
+  `llm_error` (`too_large`), because such a reply is likely to be cut off by gpt-oss's
+  reasoning before it calls a tool. 512 is a first guess. A real 413 now also reports
+  `too_large` instead of `bad_request`. No new stop reason, so no migration.
+- **Trade-off:** late in a run the cap falls to about 2,000 tokens. Measured replies used
+  50 to 3,400 output tokens (saves 1,448 and 3,186; one reply spent all 4,096 on
+  reasoning), so long replies may be cut off more often, each costing a reply. The log line
+  now records the estimate and the limit sent, so the next runs show both.
+- **Not chosen:** lowering `reasoning_effort` (would shrink every reply, effect on plan
+  quality not measured); shortening the conversation (would change what the model sees).
+- **Checked by breaking things:** not sending the estimate, never updating its base,
+  ignoring the lowered limit, sending below the minimum, dropping the margin and mapping 413
+  back to `bad_request` each made a test fail.
+
+### D60. A repeated call to a limited tool is not run or counted (decided by the human)
+
+- **Why:** runs 5 and 6 spent 1 and 2 of their 5 searches repeating `category: castle`,
+  word for word; in run 6 the limit then refused the search for Amber Fort. A repeat is a
+  cache hit and never reaches Nominatim, so counting it protects nothing (D50).
+- **Rule:** for a tool with a per-run limit (`search_places`, `get_travel_time`), a call with
+  the same valid arguments as an earlier call in the run **that worked** is answered with
+  `repeated_call` ("its result is above. It was not counted against the limit"), without
+  running the tool. A call that failed, or that the tool answered with an error, may be made
+  again and counts again. Tools without a limit, such as `save_draft_plan`, are not affected.
+- Arguments are compared as Zod parsed them, which puts keys in the schema's order; a test
+  sends the same arguments in two orders and fails if that stops being true.
+- **Checked by breaking things:** not checking repeats, remembering failed calls, checking
+  unlimited tools, counting repeats against the limit and keying on the model's raw text
+  each made a test fail.
+- **Run 6, measured:** 11 model replies, 44,413 input and 10,115 output tokens, 373.5 s.
+  The first save on reply 7 had 10 errors (8 gaps too short, two days at 8 h 50 min and
+  8 h 58 min). 4 of its 12 items had a note naming a different place from the item's
+  place ID: the model copied the wrong one of several similar-looking IDs. Not addressed
+  yet; open for the human.
+
 ---
 
 ## Provider rules applied
@@ -1009,6 +1065,11 @@ Sources: https://console.groq.com/docs/ pages `models`, `rate-limits`, `errors`,
   404, 413, 422, 424, 429, 498 (flex capacity exceeded), 499, 500, 502 and 503.
   `tool_use_failed` and `failed_generation` are not on the errors page; they appear in the
   SDK's error type, so the client recognises them but nothing depends on their wording.
+  **Measured on 2026-12-14:** a 413 with `type: tokens`, `code: rate_limit_exceeded` and
+  "Request too large ... on tokens per minute (TPM): Limit 8000, Requested 9985" for about
+  5,889 input tokens and `max_completion_tokens` 4,096: the output limit counts toward the
+  per-minute limit (D59). A 429's message has the form "Limit 8000, Used ..., Requested
+  ...".
 - **Data:** "By default, Groq does not retain customer data for inference requests", but it
   may keep logs for up to 30 days for reliability and abuse checks. **This contradicts
   PLAN.md section 15**, which assumes free tiers may use submitted content to improve the

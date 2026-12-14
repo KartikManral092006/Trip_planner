@@ -11,7 +11,11 @@ export interface AgentSettings {
   timeLimitMs: number;
   /** Output tokens per run, reasoning included. */
   maxOutputTokensPerRun: number;
-  /** Output tokens per model reply. Groq's default for reasoning models (1024) is too small for a plan. */
+  /**
+   * Output tokens per model reply. Groq's default for reasoning models (1024) is too small
+   * for a plan. The Groq client sends less when the conversation is large, to fit its
+   * per-minute token limit (D59).
+   */
   maxOutputTokensPerCall: number;
   /** Tool calls handled from one model reply; more are answered with an error. */
   maxToolCallsPerReply: number;

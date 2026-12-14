@@ -1,6 +1,12 @@
 import { AppError } from '../http/errors.ts';
 import { ProviderError } from '../providers/errors.ts';
-import { LlmError, type LlmMessage, type LlmReply, type LlmToolCall } from './llm.ts';
+import {
+  estimateInputTokens,
+  LlmError,
+  type LlmMessage,
+  type LlmReply,
+  type LlmToolCall,
+} from './llm.ts';
 import type { LlmClient } from './llm.ts';
 import { CUT_OFF_NOTE, MALFORMED_TOOL_CALL_NOTE, repliesLeftNote } from './prompt.ts';
 import type { AgentSettings } from './settings.ts';
@@ -152,6 +158,14 @@ const failed = (code: string, message: string, details?: JsonValue): ToolOutcome
   error: details === undefined ? { code, message } : { code, message, details },
 });
 
+/** Per-run limits for some tools, and the calls they have answered (D50, D60). */
+interface Allowance {
+  limits: AgentSettings['maxCallsPerRun'];
+  used: Map<string, number>;
+  /** Tool name and arguments of every limited call that worked. */
+  answered: Set<string>;
+}
+
 /**
  * Runs one tool call: unknown names and invalid arguments become error results the model
  * can read and correct. Expected failures (a data service down, an unknown place) do too;
@@ -162,7 +176,7 @@ async function runToolCall(
   tools: ToolRegistry,
   context: ToolContext,
   signal: AbortSignal,
-  allowance: { limits: AgentSettings['maxCallsPerRun']; used: Map<string, number> },
+  allowance: Allowance,
 ): Promise<{ args: JsonValue; outcome: ToolOutcome }> {
   const parsedJson = parseArguments(call.arguments);
   const args: JsonValue = parsedJson.ok
@@ -197,6 +211,20 @@ async function runToolCall(
 
   // Only valid calls count: an invalid one never reaches a service.
   const limit = allowance.limits[call.name];
+  // An exact repeat of a limited call that worked is not run and not counted: its result is
+  // already in the conversation, and it would only be a cache hit (D60). Runs 5 and 6 spent
+  // 1 and 2 of their 5 searches repeating `castle`. Zod builds the parsed arguments in the
+  // schema's key order, so the same arguments give the same text (a test checks this).
+  const key = `${call.name}:${JSON.stringify(parsed.args)}`;
+  if (limit !== undefined && allowance.answered.has(key)) {
+    return {
+      args,
+      outcome: failed(
+        'repeated_call',
+        `You already made this exact ${call.name} call in this run; its result is above. It was not counted against the limit. Use different arguments, or continue with what you have.`,
+      ),
+    };
+  }
   const used = allowance.used.get(call.name) ?? 0;
   if (limit !== undefined && used >= limit) {
     return {
@@ -210,7 +238,10 @@ async function runToolCall(
   allowance.used.set(call.name, used + 1);
 
   try {
-    return { args, outcome: await untilAborted(tool.run(context, parsed.args), signal) };
+    const outcome = await untilAborted(tool.run(context, parsed.args), signal);
+    // Only a call that worked: after a failure, the same call may be worth trying again.
+    if (limit !== undefined && outcome.ok) allowance.answered.add(key);
+    return { args, outcome };
   } catch (error) {
     if (error instanceof ProviderError) {
       return {
@@ -244,7 +275,14 @@ export async function runAgentLoop(
   const { llm, tools, recorder, settings } = deps;
   const messages: LlmMessage[] = [...initial];
   const totals: RunTotals = { stepsUsed: 0, inputTokens: 0, outputTokens: 0 };
-  const allowance = { limits: settings.maxCallsPerRun, used: new Map<string, number>() };
+  const allowance: Allowance = {
+    limits: settings.maxCallsPerRun,
+    used: new Map(),
+    answered: new Set(),
+  };
+  // The provider's input count for the last answered request, and the messages it held:
+  // the base for estimating the next request's size (D59).
+  let lastInput: { tokens: number; messageCount: number } | null = null;
   let warnedAboutReplies = false;
   let planSaved = false;
   let stepNo = 0;
@@ -284,12 +322,14 @@ export async function runAgentLoop(
       }
 
       const started = performance.now();
+      const messageCount = messages.length;
       let reply: LlmReply;
       try {
         reply = await llm.complete({
           messages,
           tools: tools.specs,
           maxOutputTokens: Math.min(settings.maxOutputTokensPerCall, outputLeft),
+          estimatedInputTokens: estimateInputTokens(messages, tools.specs, lastInput),
           signal,
         });
       } catch (error) {
@@ -329,6 +369,7 @@ export async function runAgentLoop(
         });
       }
 
+      lastInput = { tokens: reply.usage.inputTokens, messageCount };
       totals.stepsUsed += 1;
       totals.inputTokens += reply.usage.inputTokens;
       totals.outputTokens += reply.usage.outputTokens;

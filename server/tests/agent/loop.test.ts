@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { LlmError, type LlmMessage } from '../../src/agent/llm.ts';
+import { estimateInputTokens, LlmError, type LlmMessage } from '../../src/agent/llm.ts';
 import {
   runAgentLoop,
   type ModelStepRecord,
@@ -348,7 +348,7 @@ describe('tool calls the model gets wrong', () => {
     const limited = defineTool({
       name: 'search_places',
       description: 'Fake search.',
-      args: z.strictObject({ category: z.enum(['museum', 'park']) }),
+      args: z.strictObject({ category: z.enum(['museum', 'park', 'zoo']) }),
       run,
     });
     const {
@@ -360,7 +360,7 @@ describe('tool calls the model gets wrong', () => {
         call('search_places', { category: 'museum' }),
         call('search_places', { category: 'castle' }),
         call('search_places', { category: 'park' }),
-        call('search_places', { category: 'museum' }),
+        call('search_places', { category: 'zoo' }),
         call('finish', { summary: 'Done.' }),
       ],
       { tools: [limited, finishTool], settings: { maxCallsPerRun: { search_places: 2 } } },
@@ -635,5 +635,174 @@ describe('failures', () => {
       reason: 'llm_error',
       error: 'The language model service failed (rate_limited).',
     });
+  });
+});
+
+describe('the size of each request (D59)', () => {
+  it('estimates characters ÷ 2.5 plus 15 per message, on top of a known count', () => {
+    const user: LlmMessage = { role: 'user', content: 'x'.repeat(100) };
+    // 100 characters + "[]" for no tools = 102 → 41 tokens, plus 15 for the message.
+    expect(estimateInputTokens([user], [], null)).toBe(56);
+
+    const added: LlmMessage[] = [
+      {
+        role: 'assistant',
+        content: null,
+        toolCalls: [{ id: 'c1', name: 'search_places', arguments: '{"category":"castle"}' }],
+      },
+      { role: 'tool', toolCallId: 'c1', name: 'search_places', content: 'y'.repeat(166) },
+    ];
+    // Only the messages after the 1 already counted: 13 + 21 + 13 + 166 = 213 characters
+    // → 86 tokens, plus 2 × 15.
+    expect(estimateInputTokens([user, ...added], [], { tokens: 1000, messageCount: 1 })).toBe(1116);
+  });
+
+  it("builds each estimate on the provider's count for the last answered request", async () => {
+    const { llm, run } = setup([
+      { ...call('search_places', { category: 'park' }), usage: { inputTokens: 1000 } },
+      new LlmError('rate_limited', 'slow down', { retryAfterMs: 0 }),
+      call('finish', { summary: 'Done.' }),
+    ]);
+    expect((await run()).end.reason).toBe('finished');
+
+    const [first, second, third] = llm.requests;
+    expect(first?.estimatedInputTokens).toBe(estimateInputTokens(START, first!.tools, null));
+    const expected = estimateInputTokens(second!.messages, second!.tools, {
+      tokens: 1000,
+      messageCount: START.length,
+    });
+    expect(second?.estimatedInputTokens).toBe(expected);
+    expect(expected).toBeGreaterThan(1000);
+    expect(expected).toBeLessThan(1100);
+    // A refused request changes nothing: the retry carries the same estimate.
+    expect(third?.estimatedInputTokens).toBe(expected);
+  });
+});
+
+describe('repeated calls to a limited tool (D60)', () => {
+  const limitedSearch = (run: () => Promise<ToolOutcome>) =>
+    defineTool({
+      name: 'search_places',
+      description: 'Fake search.',
+      args: z.strictObject({
+        category: z.enum(['museum', 'park']),
+        near: z.string().optional(),
+      }),
+      run,
+    });
+
+  it('answers an exact repeat without running it or counting it', async () => {
+    const run = vi.fn(() => Promise.resolve<ToolOutcome>({ ok: true, result: { places: [] } }));
+    const {
+      llm,
+      steps,
+      run: runLoop,
+    } = setup(
+      [
+        call('search_places', { category: 'museum' }),
+        call('search_places', { category: 'museum' }),
+        call('search_places', { category: 'park' }),
+        call('finish', { summary: 'Done.' }),
+      ],
+      {
+        tools: [limitedSearch(run), finishTool],
+        settings: { maxCallsPerRun: { search_places: 2 } },
+      },
+    );
+    expect((await runLoop()).end.reason).toBe('finished');
+
+    // The repeat did not use up the limit of 2: the park search still ran.
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(steps.tool.map((step) => step.ok)).toEqual([true, false, true, true]);
+    expect(lastToolResult(llm.requests[2]!)).toMatchObject({
+      error: { code: 'repeated_call', message: expect.stringContaining('not counted') },
+    });
+  });
+
+  it('treats the same arguments in another order as a repeat', async () => {
+    const run = vi.fn(() => Promise.resolve<ToolOutcome>({ ok: true, result: { places: [] } }));
+    const { steps, run: runLoop } = setup(
+      [
+        call('search_places', { category: 'museum', near: 'gate' }),
+        call('search_places', { near: 'gate', category: 'museum' }),
+        call('finish', { summary: 'Done.' }),
+      ],
+      {
+        tools: [limitedSearch(run), finishTool],
+        settings: { maxCallsPerRun: { search_places: 5 } },
+      },
+    );
+    await runLoop();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(steps.tool[1]?.result).toMatchObject({ error: { code: 'repeated_call' } });
+  });
+
+  it('lets a call the tool answered with an error be made again', async () => {
+    const run = vi
+      .fn<() => Promise<ToolOutcome>>()
+      .mockResolvedValueOnce({ ok: false, error: { code: 'not_found', message: 'Nothing.' } })
+      .mockResolvedValue({ ok: true, result: { places: [] } });
+    const { steps, run: runLoop } = setup(
+      [
+        call('search_places', { category: 'museum' }),
+        call('search_places', { category: 'museum' }),
+        call('finish', { summary: 'Done.' }),
+      ],
+      {
+        tools: [limitedSearch(run), finishTool],
+        settings: { maxCallsPerRun: { search_places: 5 } },
+      },
+    );
+    await runLoop();
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(steps.tool.map((step) => step.ok)).toEqual([false, true, true]);
+  });
+
+  it('lets a call that failed be made again, counting both', async () => {
+    const run = vi
+      .fn<() => Promise<ToolOutcome>>()
+      .mockRejectedValueOnce(new ProviderError('nominatim', 'timeout', 'Nominatim timed out'))
+      .mockResolvedValue({ ok: true, result: { places: [] } });
+    const { steps, run: runLoop } = setup(
+      [
+        call('search_places', { category: 'museum' }),
+        call('search_places', { category: 'museum' }),
+        call('search_places', { category: 'park' }),
+        call('finish', { summary: 'Done.' }),
+      ],
+      {
+        tools: [limitedSearch(run), finishTool],
+        settings: { maxCallsPerRun: { search_places: 2 } },
+      },
+    );
+    await runLoop();
+
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(steps.tool.map((step) => step.ok)).toEqual([false, true, false, true]);
+    expect(steps.tool[2]?.result).toMatchObject({ error: { code: 'tool_limit' } });
+  });
+
+  it('leaves tools without a per-run limit alone: the same save runs twice', async () => {
+    const save = vi.fn(() => Promise.resolve<ToolOutcome>({ ok: true, result: { errors: [] } }));
+    const { run: runLoop } = setup(
+      [
+        call('save_draft_plan', { items: ['p-museum'] }),
+        call('save_draft_plan', { items: ['p-museum'] }),
+        call('finish', { summary: 'Done.' }),
+      ],
+      {
+        tools: [
+          defineTool({
+            name: 'save_draft_plan',
+            description: 'Fake save.',
+            args: z.strictObject({ items: z.array(z.string()).min(1) }),
+            run: save,
+          }),
+          finishTool,
+        ],
+      },
+    );
+    await runLoop();
+    expect(save).toHaveBeenCalledTimes(2);
   });
 });
