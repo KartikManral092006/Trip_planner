@@ -1,7 +1,10 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { boxSizeKm, type BoundingBox } from '../../src/domain/geo.ts';
+import { VALIDATION_SETTINGS } from '../../src/planning/settings.ts';
 import { ProviderError } from '../../src/providers/errors.ts';
 import type { PlaceProvider, PlaceSearch } from '../../src/providers/places.ts';
+import { searchBoxes } from '../../src/services/placeService.ts';
+import { circleAround, inside } from '../helpers/geoPoints.ts';
 import {
   buildApp,
   createTrip,
@@ -17,6 +20,9 @@ import { createRecordedPlaceProvider } from '../helpers/recordedPlaces.ts';
  * GET /api/trips/:tripId/places/search, with real recorded Nominatim answers.
  * Membership and roles for this route are covered in tripAccess.test.ts.
  */
+
+// One degree of a great circle with the mean Earth radius 6371.0088 km.
+const KM_PER_DEGREE = (Math.PI * 6371.0088) / 180;
 
 const search = (agent: Client, tripId: string, query: Record<string, string>) =>
   agent.get(`/api/trips/${tripId}/places/search`).query(query);
@@ -99,7 +105,8 @@ describe('search by category', () => {
 });
 
 describe('search box', () => {
-  it("searches a large destination's own box, and grows a small town's box to 20 km", async () => {
+  /** Kyoto (about 50 × 29 km) and the town of Rishikesh (about 9 × 8 km), on a spying app. */
+  async function twoTrips() {
     const { provider, searches } = spyingProvider();
     const app = buildApp({ placeProvider: provider });
     const user = (await signUp(app, 'Ravi')).agent;
@@ -114,20 +121,76 @@ describe('search box', () => {
     });
     expect(created.status).toBe(201);
     const rishikesh = created.body.trip.id as string;
+    return { user, kyoto, rishikesh, searches };
+  }
 
-    await search(user, kyoto, { q: 'Kinkaku-ji' });
+  async function storedTrip(id: string) {
+    const trip = await testPrisma().trip.findUniqueOrThrow({ where: { id } });
+    return {
+      box: {
+        south: trip.destBboxSouth,
+        west: trip.destBboxWest,
+        north: trip.destBboxNorth,
+        east: trip.destBboxEast,
+      },
+      centre: { lat: trip.destLat, lon: trip.destLon },
+    };
+  }
+
+  it("searches a category in a large destination's own box, and grows a small town's box to 20 km", async () => {
+    const { user, kyoto, rishikesh, searches } = await twoTrips();
+    await search(user, kyoto, { category: 'museum' });
     await search(user, rishikesh, { category: 'waterfall' });
 
     const [kyotoBox, rishikeshBox] = searches.map((s) => s.box) as [BoundingBox, BoundingBox];
-    const kyotoTrip = await testPrisma().trip.findUniqueOrThrow({ where: { id: kyoto } });
-    expect(kyotoBox).toEqual({
-      south: kyotoTrip.destBboxSouth,
-      west: kyotoTrip.destBboxWest,
-      north: kyotoTrip.destBboxNorth,
-      east: kyotoTrip.destBboxEast,
-    });
+    expect(kyotoBox).toEqual((await storedTrip(kyoto)).box);
     expect(boxSizeKm(rishikeshBox).heightKm).toBeCloseTo(20, 3);
     expect(boxSizeKm(rishikeshBox).widthKm).toBeCloseTo(20, 3);
+  });
+
+  it('searches a name everywhere a plan may go: within 60 km of the destination centre (D62)', async () => {
+    const { user, kyoto, rishikesh, searches } = await twoTrips();
+    await search(user, kyoto, { q: 'Kinkaku-ji' });
+    await search(user, rishikesh, { q: 'Laxman Jhula' });
+    await search(user, rishikesh, { category: 'waterfall' });
+
+    const [kyotoName, rishikeshName, rishikeshCategory] = searches.map((s) => s.box) as [
+      BoundingBox,
+      BoundingBox,
+      BoundingBox,
+    ];
+    const reach = VALIDATION_SETTINGS.maxDistanceKm;
+    for (const [tripId, box] of [
+      [kyoto, kyotoName],
+      [rishikesh, rishikeshName],
+    ] as const) {
+      const trip = await storedTrip(tripId);
+      // Every point the validator allows, all the way round, by an independent formula.
+      for (const point of circleAround(trip.centre, reach, 1))
+        expect(inside(box, point)).toBe(true);
+      // And not more than that to the north: 60 km is 0.5396° of latitude.
+      expect(box.north).toBeCloseTo(trip.centre.lat + reach / KM_PER_DEGREE, 9);
+      // The destination's own box is always inside.
+      expect(inside(box, { lat: trip.box.south, lon: trip.box.west })).toBe(true);
+      expect(inside(box, { lat: trip.box.north, lon: trip.box.east })).toBe(true);
+    }
+    // A category search in the same trip stays near the town.
+    expect(boxSizeKm(rishikeshCategory).heightKm).toBeCloseTo(20, 3);
+  });
+
+  it("keeps a destination's own box when it reaches further than 60 km", () => {
+    // A region about 334 km tall and 199 km wide, with its centre near the west edge.
+    const region = { south: 25, west: 74, north: 28, east: 76 };
+    const { category, name } = searchBoxes({ box: region, centre: { lat: 26, lon: 74.5 } });
+    expect(category).toEqual(region);
+    // Worked by hand: sin(60 / 6371.0088) / cos 26° = 0.0094175216 / 0.8987940 = 0.0104780,
+    // asin = 0.0104781 rad = 0.60035°. So the circle pokes 0.1° past the region's west edge.
+    expect(name).toEqual({
+      south: 25,
+      west: expect.closeTo(74.5 - 0.60035, 4) as unknown,
+      north: 28,
+      east: 76,
+    });
   });
 });
 

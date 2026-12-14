@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { distanceKm } from '../../domain/geo.ts';
+import { VALIDATION_SETTINGS } from '../../planning/settings.ts';
 import { PLACE_CATEGORIES } from '../../providers/places.ts';
 import { cleanLine } from '../prompt.ts';
 import { defineTool } from './tool.ts';
@@ -11,8 +12,9 @@ export const searchPlacesTool = defineTool({
   description:
     'Searches the map data (OpenStreetMap) around the destination and returns at most 8 places ' +
     'with their placeId, a short ID made from the name: with those in the current plan, the ' +
-    'only IDs a plan may use. Search by category (a kind of place) or by name (one specific ' +
-    'place), never both. distanceKm is from the destination centre.',
+    'only IDs a plan may use. Search by category (a kind of place, in and near the ' +
+    `destination) or by name (one specific place, up to ${VALIDATION_SETTINGS.maxDistanceKm} ` +
+    'km away, for day trips), never both. distanceKm is from the destination centre.',
   args: z
     .strictObject({
       category: z

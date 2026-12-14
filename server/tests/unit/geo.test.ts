@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { boxCentre, boxSizeKm, distanceKm, searchBox } from '../../src/domain/geo.ts';
+import {
+  boxAround,
+  boxCentre,
+  boxSizeKm,
+  boxUnion,
+  distanceKm,
+  searchBox,
+} from '../../src/domain/geo.ts';
+import { circleAround, inside } from '../helpers/geoPoints.ts';
 
 // One degree of a great circle with the mean Earth radius 6371.0088 km.
 const KM_PER_DEGREE = (Math.PI * 6371.0088) / 180;
@@ -86,5 +94,68 @@ describe('searchBox', () => {
     expect(searchBox(over, 20)).toEqual(over);
     expect(boxSizeKm(searchBox(under, 20)).heightKm).toBeCloseTo(20, 6);
     expect(boxSizeKm(searchBox(under, 20)).widthKm).toBeCloseTo(20, 6);
+  });
+});
+
+describe('boxAround', () => {
+  it('reaches the same number of degrees each way at the equator', () => {
+    const half = 60 / KM_PER_DEGREE; // 0.539592°
+    expect(boxAround({ lat: 0, lon: 0 }, 60)).toEqual({
+      south: expect.closeTo(-half, 9) as unknown,
+      west: expect.closeTo(-half, 9) as unknown,
+      north: expect.closeTo(half, 9) as unknown,
+      east: expect.closeTo(half, 9) as unknown,
+    });
+  });
+
+  it('reaches asin(sin(r / R) / cos lat) east and west, a little more than r per degree', () => {
+    // Worked by hand at 60° N: r / R = 0.0094176608, sin = 0.0094175216, divided by
+    // cos 60° = 0.0188350432, asin = 0.0188361569 rad = 1.0792323°. Dividing 0.539592° by
+    // cos 60° would give 1.0791844°, about 5 m short.
+    const box = boxAround({ lat: 60, lon: 10 }, 60);
+    expect(box.east - 10).toBeCloseTo(1.07923, 5);
+    expect(10 - box.west).toBeCloseTo(1.07923, 5);
+    expect(box.north - 60).toBeCloseTo(60 / KM_PER_DEGREE, 9);
+  });
+
+  it.each([
+    ['Jaipur', { lat: 26.9124, lon: 75.7873 }],
+    ['Kyoto', { lat: 35.0116, lon: 135.7681 }],
+    ['Tromsø', { lat: 69.6496, lon: 18.956 }],
+    ['Ushuaia', { lat: -54.8019, lon: -68.303 }],
+  ])('holds every point 60 km from %s, and no more than it needs', (_name, centre) => {
+    const box = boxAround(centre, 60);
+    // Every half degree of bearing, computed by a formula that shares no code with boxAround.
+    const circle = circleAround(centre, 60, 0.5);
+    for (const point of circle) expect(inside(box, point)).toBe(true);
+    // The furthest points reach the edges (to within 0.0001°, about 11 m or less).
+    expect(Math.max(...circle.map((p) => p.lat))).toBeCloseTo(box.north, 4);
+    expect(Math.min(...circle.map((p) => p.lat))).toBeCloseTo(box.south, 4);
+    expect(Math.max(...circle.map((p) => p.lon))).toBeCloseTo(box.east, 4);
+    expect(Math.min(...circle.map((p) => p.lon))).toBeCloseTo(box.west, 4);
+  });
+
+  it('spans every longitude when the circle reaches a pole', () => {
+    expect(boxAround({ lat: 89.8, lon: 10 }, 60)).toEqual({
+      south: expect.closeTo(89.8 - 60 / KM_PER_DEGREE, 9) as unknown,
+      west: -180,
+      north: 90,
+      east: 180,
+    });
+    expect(boxAround({ lat: -89.8, lon: 10 }, 60)).toMatchObject({ south: -90, west: -180 });
+  });
+
+  it('stops at the antimeridian rather than wrapping', () => {
+    const box = boxAround({ lat: 0, lon: 179.9 }, 60);
+    expect(box.east).toBe(180);
+    expect(box.west).toBeCloseTo(179.9 - 60 / KM_PER_DEGREE, 9);
+  });
+});
+
+describe('boxUnion', () => {
+  it('is the smallest box holding both', () => {
+    expect(
+      boxUnion({ south: 1, west: 5, north: 3, east: 8 }, { south: 2, west: 4, north: 6, east: 7 }),
+    ).toEqual({ south: 1, west: 4, north: 6, east: 8 });
   });
 });

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { buildUserAgent, loadConfig } from '../../src/config.ts';
 import { createPrismaClient } from '../../src/db.ts';
-import { searchBox, type BoundingBox } from '../../src/domain/geo.ts';
+import type { BoundingBox, LatLon } from '../../src/domain/geo.ts';
 import { createLogger } from '../../src/lib/logger.ts';
 import { appVersion } from '../../src/lib/version.ts';
 import { cacheKey, createPostgresCache } from '../../src/providers/cache.ts';
@@ -15,7 +15,7 @@ import type { PlaceSearch } from '../../src/providers/places.ts';
 import { routeRequest } from '../../src/providers/routing.ors.ts';
 import type { RoutePoint, TravelProfile } from '../../src/providers/routing.ts';
 import { forecastParams } from '../../src/providers/weather.openmeteo.ts';
-import { MIN_SEARCH_BOX_KM } from '../../src/services/placeService.ts';
+import { searchBoxes } from '../../src/services/placeService.ts';
 
 /*
  * Records real responses as test fixtures (PLAN.md rule 8: tests use recorded data,
@@ -32,11 +32,12 @@ const geocodeRecordings = JSON.parse(
   readFileSync(new URL('nominatim/geocode.json', FIXTURES), 'utf8'),
 ) as Record<string, unknown>;
 
-/** The first geocoding match, as trip creation would store it. */
-function destinationBox(destination: 'kyoto' | 'rishikesh'): BoundingBox {
+/** The first geocoding match, as trip creation would store it: its box and its centre. */
+function destinationOf(destination: 'kyoto' | 'rishikesh'): { box: BoundingBox; centre: LatLon } {
   const [first] = nominatimResultsSchema.parse(geocodeRecordings[destination]);
   if (!first) throw new Error(`no recorded geocode for ${destination}`);
-  return toGeocodeCandidate(first).bbox;
+  const candidate = toGeocodeCandidate(first);
+  return { box: candidate.bbox, centre: { lat: candidate.lat, lon: candidate.lon } };
 }
 
 interface SearchRecording {
@@ -44,7 +45,11 @@ interface SearchRecording {
   why: string;
   destination: 'kyoto' | 'rishikesh';
   search: { name: string } | { category: 'museum' | 'waterfall' };
-  /** 'search' = the box the app searches (grown to the minimum size); 'town' = as geocoded. */
+  /**
+   * 'search' = the box the app searches for this kind of search (D30, D62); 'town' = as
+   * geocoded. The name searches recorded on 2026-12-13 used the category box: D62 widened
+   * name searches later, and the recorded provider in the tests ignores the box.
+   */
   box: 'search' | 'town';
 }
 
@@ -111,8 +116,11 @@ function save(file: string, fixture: object) {
 
 try {
   for (const recording of SEARCHES) {
-    const town = destinationBox(recording.destination);
-    const box = recording.box === 'town' ? town : searchBox(town, MIN_SEARCH_BOX_KM);
+    const destination = destinationOf(recording.destination);
+    const town = destination.box;
+    const boxes = searchBoxes(destination);
+    const box =
+      recording.box === 'town' ? town : 'name' in recording.search ? boxes.name : boxes.category;
     const search = { box, ...recording.search } as PlaceSearch;
     const params = searchParams(search);
 

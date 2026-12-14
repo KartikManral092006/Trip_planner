@@ -358,7 +358,7 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   2026-12-13: `[waterfall]` in Rishikesh's town box (about 9 × 8 km) found 0 places; in the
   grown box it found 4, all outside the town box (Neer Gahr Waterfall, Patna Waterfalls,
   Secret Waterfall, and a viewpoint named "Waterfall"). Large boxes (Kyoto, Jaipur) are not
-  changed.
+  changed. Name searches later reached further, to 60 km (D62).
 - **Names:** with `accept-language=en`, Nominatim's `name` is English when the map has an
   English name, and `namedetails` holds the local `name` tag. Observed: "Kinkaku-ji", local
   name "金閣寺". A place with no English name keeps its local name (many Kyoto museums).
@@ -985,6 +985,44 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   listed once each; references passed to the plan service unconverted; no `-2`; no
   whole-word cut; the 32-character boundary off by one; accents kept; no kind-of-place
   fallback; IDs not remembered; no trimming; a long first word dropped.
+
+### D62. A name search reaches every place a plan may use: 60 km for day trips (decided by the human)
+
+- **Why:** a search covered the destination's own box, grown to at least 20 × 20 km (D30),
+  so for a small town it reached about 10 km from the centre. The validator lets a plan use
+  places up to 60 km from the destination centre (PLAN.md section 8, error 1). A day trip
+  between those distances could be planned but never found.
+- **The human chose:** day trips up to the 60 km plan limit, by widening name searches only.
+- **How:** `searchBoxes` in `placeService.ts`. A category search keeps the D30 box. A name
+  search uses that box joined with the smallest box holding every point within
+  `VALIDATION_SETTINGS.maxDistanceKm` of the destination centre: the geocoded point the
+  validator measures from, not the middle of the box. The distance is read from the
+  validator's setting, so the two cannot drift apart. `boxAround` in `geo.ts` reaches 60 km
+  ÷ 111.195 = 0.5396° north and south, and asin(sin(r/R) / cos lat) east and west: 0.6051°
+  at Jaipur, a box 120 × 120 km.
+- The agent's `search_places` description now says a name search reaches 60 km for day
+  trips and a category search stays in and near the destination. Members' searches go
+  through the same service, so their name searches reach as far.
+- **Nominatim (P1):** still one request per search, bounded by `viewbox` and `bounded=1`;
+  the number of requests does not change. The cache key includes the box, so a name search
+  cached before this change is asked once more.
+- **Not chosen:** widening every search (8 results across about 14,400 km² would be filled
+  with the region's best-known places, burying the destination's own); a separate "nearby"
+  option (one more choice for the model, and a wide category search has the same problem).
+- **Limits:** the box's corners lie about 85 km out (84.8 km at Jaipur). A place found there
+  is refused by the validator (`place_too_far`), and search results show `distanceKm`. A
+  name many places share may now return more distant ones. Boxes still stop at ±180°
+  rather than wrapping. The name-search fixtures were recorded with the old box. The test
+  provider ignores the box, and the recorder script now builds the app's boxes. Whether
+  name searches find day-trip sights in practice is not measured yet.
+- **Tests** check the box against an independent formula: points 60 km away at every degree
+  of bearing (every half degree in the unit tests, at Jaipur, Kyoto, Tromsø and Ushuaia)
+  must be inside, and the furthest must touch the edges.
+- **Checked by breaking things:** 11 deliberate bugs each made at least one test fail:
+  either search using the other's box; no join with the destination's own box; the circle
+  centred on the box instead of the destination; a 50 km radius; the simple longitude
+  formula (5 m short at 60° N); no pole case; no clamp at the antimeridian or the south
+  pole; the join taking the wrong side twice.
 
 ---
 

@@ -66,3 +66,36 @@ export function searchBox(box: BoundingBox, minSideKm: number): BoundingBox {
   }
   return result;
 }
+
+/**
+ * The smallest box holding every point within `radiusKm` of `centre`. The points furthest
+ * east and west lie slightly towards the pole, so the box reaches asin(sin(r / R) / cos lat)
+ * of longitude each way, a little more than r divided by the length of a degree. A circle
+ * that reaches a pole spans every longitude. Like searchBox, it stops at ±180° rather than
+ * wrapping round the antimeridian.
+ */
+export function boxAround(centre: LatLon, radiusKm: number): BoundingBox {
+  const halfLat = radiusKm / KM_PER_DEGREE_LAT;
+  const south = Math.max(-90, centre.lat - halfLat);
+  const north = Math.min(90, centre.lat + halfLat);
+  const ratio = Math.sin(radiusKm / EARTH_RADIUS_KM) / Math.cos(toRadians(centre.lat));
+  // ratio ≥ 1 exactly when the circle reaches a pole (sin r ≥ cos lat).
+  if (ratio >= 1) return { south, west: -180, north, east: 180 };
+  const halfLon = (Math.asin(ratio) * 180) / Math.PI;
+  return {
+    south,
+    west: Math.max(-180, centre.lon - halfLon),
+    north,
+    east: Math.min(180, centre.lon + halfLon),
+  };
+}
+
+/** The smallest box holding both boxes. */
+export function boxUnion(a: BoundingBox, b: BoundingBox): BoundingBox {
+  return {
+    south: Math.min(a.south, b.south),
+    west: Math.min(a.west, b.west),
+    north: Math.max(a.north, b.north),
+    east: Math.max(a.east, b.east),
+  };
+}

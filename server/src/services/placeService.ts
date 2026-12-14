@@ -1,12 +1,28 @@
 import type { PrismaClient } from '../db.ts';
-import { searchBox } from '../domain/geo.ts';
+import { boxAround, boxUnion, searchBox, type BoundingBox, type LatLon } from '../domain/geo.ts';
 import type { Place, Prisma } from '../generated/prisma/client.ts';
+import { VALIDATION_SETTINGS } from '../planning/settings.ts';
 import type { PlaceCategory, PlaceProvider, PlaceResult } from '../providers/places.ts';
 
 /** PLAN.md section 9: a search returns at most 8 places. */
 export const SEARCH_RESULTS_MAX = 8;
 /** Smallest box searched, in km per side (data spike proposal 4; tested in D30). */
 export const MIN_SEARCH_BOX_KM = 20;
+
+/**
+ * The boxes a trip's searches use (D30, D62).
+ *
+ * - A category search covers the destination: its own box, grown to at least 20 km a side.
+ *   A wider box would fill the 8 results with the region's best-known places instead.
+ * - A name search asks for one place, so it can reach further without burying it: the
+ *   category box plus every point within the distance a plan allows from the destination
+ *   centre (60 km, the validator's own setting), so day trips can be found.
+ */
+export function searchBoxes(trip: { box: BoundingBox; centre: LatLon }) {
+  const category = searchBox(trip.box, MIN_SEARCH_BOX_KM);
+  const name = boxUnion(category, boxAround(trip.centre, VALIDATION_SETTINGS.maxDistanceKm));
+  return { category, name };
+}
 
 export interface PlaceView {
   id: string;
@@ -68,27 +84,29 @@ export function createPlaceService(deps: { prisma: PrismaClient; placeProvider: 
     const trip = await prisma.trip.findUniqueOrThrow({
       where: { id: tripId },
       select: {
+        destLat: true,
+        destLon: true,
         destBboxSouth: true,
         destBboxWest: true,
         destBboxNorth: true,
         destBboxEast: true,
       },
     });
-    const box = searchBox(
-      {
+    const boxes = searchBoxes({
+      box: {
         south: trip.destBboxSouth,
         west: trip.destBboxWest,
         north: trip.destBboxNorth,
         east: trip.destBboxEast,
       },
-      MIN_SEARCH_BOX_KM,
-    );
+      centre: { lat: trip.destLat, lon: trip.destLon },
+    });
 
     let results: PlaceResult[];
     if (input.category !== undefined) {
-      results = await placeProvider.search({ box, category: input.category });
+      results = await placeProvider.search({ box: boxes.category, category: input.category });
     } else if (input.q !== undefined) {
-      results = await placeProvider.search({ box, name: input.q });
+      results = await placeProvider.search({ box: boxes.name, name: input.q });
     } else {
       throw new Error('searchPlaces needs a name or a category');
     }
