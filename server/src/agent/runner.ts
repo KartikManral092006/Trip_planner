@@ -182,7 +182,10 @@ export function createAgentRunner(deps: AgentRunnerDeps) {
   const tools = deps.tools ?? toolRegistry();
   const now = deps.now ?? (() => new Date());
   /** Runs in progress in this process. */
-  const active = new Map<string, { controller: AbortController; done: Promise<void> }>();
+  const active = new Map<
+    string,
+    { tripId: string; controller: AbortController; done: Promise<void> }
+  >();
 
   function recorderFor(runId: string, tripId: string): StepRecorder {
     const counters = (totals: RunTotals) => ({
@@ -326,6 +329,11 @@ export function createAgentRunner(deps: AgentRunnerDeps) {
         { llm: llmClient, tools, recorder: recorderFor(run.id, run.tripId), settings, signal },
       );
     } catch (error) {
+      // The trip was deleted while the run worked: its last write found nothing (D72).
+      if ((await prisma.agentRun.count({ where: { id: run.id } })) === 0) {
+        logger.info('agent run ended: its trip was deleted', { runId: run.id });
+        return;
+      }
       // Our bug or a database failure. The details go to the log, never prompts or text.
       logger.error('agent run failed', {
         runId: run.id,
@@ -399,7 +407,7 @@ export function createAgentRunner(deps: AgentRunnerDeps) {
         });
       })
       .finally(() => active.delete(run.id));
-    active.set(run.id, { controller, done });
+    active.set(run.id, { tripId: run.tripId, controller, done });
     events.publish(run.tripId, { type: 'run.started', data: { runId: run.id } });
     return toRunView(run);
   }
@@ -422,6 +430,18 @@ export function createAgentRunner(deps: AgentRunnerDeps) {
       }
     }
     return toRunView(await prisma.agentRun.findUniqueOrThrow({ where: { id: runId } }));
+  }
+
+  /**
+   * After trips are deleted: stop their runs still working in this process, so they make no
+   * more model calls. Their rows went with the trip, so each closes without recording
+   * anything (D72). Waits until they have.
+   */
+  async function stopDeletedTripRuns(tripIds: readonly string[]): Promise<void> {
+    const ids = new Set(tripIds);
+    const runs = [...active.values()].filter((run) => ids.has(run.tripId));
+    for (const run of runs) run.controller.abort('trip_deleted');
+    await Promise.allSettled(runs.map((run) => run.done));
   }
 
   /** At startup: runs left "running" by a previous process were cut off (PLAN.md section 9). */
@@ -459,6 +479,7 @@ export function createAgentRunner(deps: AgentRunnerDeps) {
     startRun,
     getRun,
     stopRun,
+    stopDeletedTripRuns,
     recoverStaleRuns,
     shutdown,
     idle,

@@ -27,23 +27,21 @@ function SiteHeader() {
   const user = session.data;
   return (
     <header className="border-b border-mist">
-      <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-5 py-3">
+      {/* On phones the links get their own row: three of them do not fit beside the name. */}
+      <div className="mx-auto flex max-w-5xl flex-col items-start gap-1 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <Link to="/" className="text-xl font-bold tracking-tight text-ink">
           Tripwise
         </Link>
         {user ? (
-          <nav aria-label="Main" className="flex min-w-0 items-center gap-1 sm:gap-4">
-            <NavLink
-              to="/"
-              end
-              className={({ isActive }) =>
-                'rounded-md px-3 py-2 font-semibold ' +
-                (isActive
-                  ? 'text-ink underline decoration-marigold decoration-4 underline-offset-8'
-                  : 'text-cobalt')
-              }
-            >
+          <nav
+            aria-label="Main"
+            className="-ml-2 flex min-w-0 items-center gap-1 whitespace-nowrap sm:ml-0 sm:gap-4"
+          >
+            <NavLink to="/" end className={navLinkClass}>
               My trips
+            </NavLink>
+            <NavLink to="/account" className={navLinkClass}>
+              Account
             </NavLink>
             <SignOut name={user.displayName} />
           </nav>
@@ -52,6 +50,12 @@ function SiteHeader() {
     </header>
   );
 }
+
+const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+  'rounded-md px-2 py-2 font-semibold sm:px-3 ' +
+  (isActive
+    ? 'text-ink underline decoration-marigold decoration-4 underline-offset-8'
+    : 'text-cobalt');
 
 function SignOut({ name }: { name: string }) {
   const logout = useLogout();

@@ -126,10 +126,15 @@ export function createApp(deps: AppDeps): Express {
 
   api.use(
     '/auth',
-    authRoutes({ authService, sessions, authLimiter: createRateLimiter(rateLimits.auth) }),
+    authRoutes({
+      authService,
+      sessions,
+      authLimiter: createRateLimiter(rateLimits.auth),
+      agentRunner,
+    }),
   );
   api.use('/invites', inviteRoutes({ inviteService }));
-  api.use('/trips', requireAuth, tripRoutes({ prisma, tripService }));
+  api.use('/trips', requireAuth, tripRoutes({ prisma, tripService, agentRunner }));
   api.use('/trips/:tripId/members', requireAuth, memberRoutes({ prisma, memberService }));
   api.use('/trips/:tripId/invites', requireAuth, tripInviteRoutes({ prisma, inviteService }));
   api.use('/trips/:tripId/category-budgets', requireAuth, budgetRoutes({ prisma, budgetService }));

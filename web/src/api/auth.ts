@@ -38,3 +38,8 @@ export async function logout(): Promise<void> {
     throw error;
   }
 }
+
+/** Deletes the account for good; the password is asked again (DELETE /auth/me, D72). */
+export async function deleteAccount(password: string): Promise<void> {
+  await apiFetch<undefined>('/auth/me', { method: 'DELETE', body: { password } });
+}

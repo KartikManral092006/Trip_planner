@@ -1318,10 +1318,64 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
 - **Budgets are not called private.** The Group tab hides other members' amounts, but the
   API still sends them (D68 open item), and the plan shows the lowest budget in the group.
   The page says to treat your budget as visible to the group.
-- **Deleting is not mentioned yet.** The API deletes accounts and trips (D47), but the web
-  app has no way to do it yet (open item).
+- **Deleting** was not mentioned until the web app could do it; since D72 the page says
+  where to delete an account or a trip, and that deleting removes the data.
 - **One drawing for ordered steps.** The sign-in panel's route (dots on a line) became
   `RouteStops`, drawn on ink there and on paper here, so the two cannot drift apart.
+
+### D72. Deleting a trip or an account in the web app
+
+- **A trip: its owner, at the end of the Group tab** (D20), in two steps. "Delete this
+  trip" only asks; the question names the trip and how many members lose it, and takes
+  focus. "Delete the trip" deletes; "Keep the trip" returns focus to the first button.
+  Afterwards the page goes to My trips, which says "Deleted “…”." The page change happens
+  in the mutation's own callback, before the trip's cached data is dropped (as signing out
+  does, D67), so the trip page never flashes "Trip not found" on the way out; the trip is
+  also taken out of the cached list before the list is read again.
+- **An account: a new Account page**, linked as "Account" in the header. It shows the name
+  and email, says in words what deleting does (D47 and the successor rule decided at the
+  start of Phase 1), and lists the trips the person owns, each linking to its Group tab.
+  The trips list has no member count, so the page cannot say which of them will be deleted
+  rather than handed over; the Group tab shows who is in each. The API asks for the password
+  again; a wrong one reads "That password is not right." (the API's sign-in wording, "Invalid
+  email or password.", does not fit). Afterwards the session ends and the sign-in page says
+  "Your account was deleted."
+- **Notices that arrive with a page change take focus** (`ArrivalNotice`): the button that
+  caused them is gone, and without this a screen reader would say nothing. They are kept in
+  the page's history state, so going back to that entry shows them again.
+- **The header gets a row of its own on phones.** Three links do not fit beside the name at
+  360 px (they broke onto two lines each), so below the `sm` width the links sit under the
+  name.
+- **`DELETE /api/auth/me` now shares the sign-in limit** (10 per 15 minutes per IP, D27). It
+  checks a password, and before this only the general limit (300 per 15 minutes) applied, so
+  a stolen session could have been used to guess the password.
+- **A deleted trip's run is stopped.** Deleting a trip, directly or with its owner's
+  account, used to leave a run working: it kept calling the model until its next write
+  failed, then logged "agent run failed". The routes now stop the deleted trips' runs in
+  this process after deleting and wait for them to close; with their rows gone, they record
+  nothing. A run whose trip disappears any other way ends with an info line ("its trip was
+  deleted"), not an error. Tests use a model that waits until it is aborted and check that
+  no error is logged.
+- **Limit:** other members looking at a deleted trip are not told at once. The event list
+  in PLAN.md section 11 has no deletion event; their next read answers 404 and the page says
+  "Trip not found". Their event streams stay open until they leave the page.
+
+### D73. Web tests wait longer before failing
+
+- **What happened:** now and then a full web run failed one or two tests (a trip tab test, an
+  Assistant tab test), and once a mutation run counted a change as caught when the failures
+  were in tests that never render the changed code. Six quiet runs in a row passed.
+- **Cause, reproduced:** three web suites run at once (a busy machine, or a slow CI runner)
+  failed 65 to 69 of 247 tests each. Of the 202 failures, 99 were Vitest's 5 s limit per
+  test, 97 Testing Library's 1 s wait in `findBy` and `waitFor`, and 6 other failed
+  assertions (not looked into; none failed with the longer limits). Each test renders the whole app; alone the slowest takes about
+  0.2 s, but under contention many took over 5 s.
+- **Change:** `testTimeout` 15 s (`web/vite.config.ts`) and `asyncUtilTimeout` 3 s
+  (`web/src/test/setup.ts`). A passing test is not slowed; only a real failure takes longer
+  to report. With them, the same three-at-once run passed 247 of 247 three times. A normal run
+  still takes about 23 s.
+- **Mutation runs now record which tests fail,** so a change counts as caught only when the
+  test meant for it fails.
 
 ## Provider rules applied
 
@@ -1463,10 +1517,6 @@ Sources: https://console.groq.com/docs/ pages `models`, `rate-limits`, `errors`,
 ---
 
 ## Open items for the human
-
-- **Deleting an account or a trip (PLAN.md section 15, D47):** the API does both, but the
-  web app has no button for either yet. Decide whether they belong in Phase 5 (the
-  checkpoint) or later; the About page should mention them once they exist.
 
 - **Groq's 30-day logging (D71):** Groq may keep requests for up to 30 days to investigate
   errors or abuse, unless the account owner opts out in Data Controls

@@ -50,6 +50,11 @@ export async function getTrip(tripId: string): Promise<Trip> {
   return (await apiFetch<{ trip: Trip }>(`/trips/${encodeURIComponent(tripId)}`)).trip;
 }
 
+/** Deletes the trip for everyone (owner only, DELETE /trips/:id). */
+export async function deleteTrip(tripId: string): Promise<void> {
+  await apiFetch<undefined>(`/trips/${tripId}`, { method: 'DELETE' });
+}
+
 export async function createTrip(input: NewTrip): Promise<Trip> {
   return (await apiFetch<{ trip: Trip }>('/trips', { method: 'POST', body: input })).trip;
 }

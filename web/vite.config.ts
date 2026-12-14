@@ -20,5 +20,8 @@ export default defineConfig({
     // forgets that trip dates have no time zone. Fixed, so results do not depend on the
     // machine running the tests.
     env: { TZ: 'America/Los_Angeles' },
+    // Each test renders the whole app. Alone, the slowest takes about 0.2 s; on a busy
+    // machine (three suites at once) many passed 5 s, Vitest's default limit (D73).
+    testTimeout: 15_000,
   },
 });

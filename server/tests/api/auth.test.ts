@@ -209,6 +209,24 @@ describe('GET /api/auth/me and POST /api/auth/logout', () => {
 });
 
 describe('DELETE /api/auth/me', () => {
+  it('shares the sign-in rate limit, so the password cannot be guessed (D72)', async () => {
+    const app = buildApp({
+      rateLimits: {
+        general: { windowMs: 60_000, limit: 1000 },
+        auth: { windowMs: 60_000, limit: 3 },
+      },
+    });
+    // Signing up takes the first of the 3 attempts.
+    const { agent } = await signUp(app);
+    const attempt = () => agent.delete('/api/auth/me').send({ password: 'a wrong password guess' });
+
+    expect((await attempt()).status).toBe(401);
+    expect((await attempt()).status).toBe(401);
+    const blocked = await attempt();
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error.code).toBe('RATE_LIMITED');
+  });
+
   it('refuses without the current password and keeps the account', async () => {
     const app = buildApp();
     const { agent, user } = await signUp(app);

@@ -75,6 +75,7 @@ describe('AboutPage', () => {
     expect(
       shared.getByText(/does not receive members’ names or email addresses, trip titles/),
     ).toBeInTheDocument();
+    expect(shared.getByText(/You can delete your account on the Account page/)).toBeInTheDocument();
     expect(shared.getByRole('link', { name: 'Groq’s data page' })).toHaveAttribute(
       'href',
       'https://console.groq.com/docs/your-data',

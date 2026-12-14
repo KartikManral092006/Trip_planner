@@ -5,6 +5,7 @@ import { parseInput } from '../http/validate.ts';
 import { currencySchema, notEmpty, plainText } from '../http/schemas.ts';
 import { currentUser } from '../middleware/auth.ts';
 import { requireTripRole, tripAccessOf } from '../middleware/tripAccess.ts';
+import type { AgentRunner } from '../agent/runner.ts';
 import type { TripService } from '../services/tripService.ts';
 
 const createTripSchema = z.strictObject({
@@ -30,8 +31,12 @@ const updateTripSchema = z
   })
   .refine(notEmpty, 'Send at least one field to change.');
 
-export function tripRoutes(deps: { prisma: PrismaClient; tripService: TripService }): Router {
-  const { prisma, tripService } = deps;
+export function tripRoutes(deps: {
+  prisma: PrismaClient;
+  tripService: TripService;
+  agentRunner: Pick<AgentRunner, 'stopDeletedTripRuns'>;
+}): Router {
+  const { prisma, tripService, agentRunner } = deps;
   const router = Router();
 
   router.post('/', async (req, res) => {
@@ -56,7 +61,9 @@ export function tripRoutes(deps: { prisma: PrismaClient; tripService: TripServic
   });
 
   router.delete('/:tripId', requireTripRole(prisma, ['owner']), async (req, res) => {
-    await tripService.deleteTrip(tripAccessOf(req).tripId);
+    const { tripId } = tripAccessOf(req);
+    await tripService.deleteTrip(tripId);
+    await agentRunner.stopDeletedTripRuns([tripId]);
     res.status(204).end();
   });
 

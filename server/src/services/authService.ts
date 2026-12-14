@@ -76,7 +76,8 @@ export function createAuthService(deps: { prisma: PrismaClient }) {
    * another member, or deleted if no one else is in them. All in one transaction, so a
    * failure halfway leaves nothing changed.
    */
-  async function deleteAccount(userId: string, password: string): Promise<void> {
+  /** Deletes the account; returns the trips deleted with it (those with no other member). */
+  async function deleteAccount(userId: string, password: string): Promise<string[]> {
     const user = await prisma.user.findUnique({
       where: { id: userId },
       select: { passwordHash: true },
@@ -86,7 +87,8 @@ export function createAuthService(deps: { prisma: PrismaClient }) {
       throw invalidCredentials();
     }
 
-    await prisma.$transaction(async (tx) => {
+    return prisma.$transaction(async (tx) => {
+      const deletedTripIds: string[] = [];
       const ownedTrips = await tx.trip.findMany({
         where: { ownerId: userId },
         select: {
@@ -102,6 +104,7 @@ export function createAuthService(deps: { prisma: PrismaClient }) {
         const successor = pickSuccessor(trip.members);
         if (!successor) {
           await tx.trip.delete({ where: { id: trip.id } });
+          deletedTripIds.push(trip.id);
           continue;
         }
         await tx.tripMember.update({
@@ -113,6 +116,7 @@ export function createAuthService(deps: { prisma: PrismaClient }) {
 
       // Cascades remove the user's memberships and the invites they created.
       await tx.user.delete({ where: { id: userId } });
+      return deletedTripIds;
     });
   }
 

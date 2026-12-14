@@ -1,6 +1,7 @@
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LlmError, type LlmClient } from '../../src/agent/llm.ts';
 import type { AgentSettings } from '../../src/agent/settings.ts';
+import type { Logger } from '../../src/lib/logger.ts';
 import type { Services } from '../../src/services/index.ts';
 import { describeRun } from '../../scripts/agent/runReport.ts';
 import {
@@ -18,10 +19,12 @@ import {
   resetDatabase,
   searchMuseums,
   signUp,
+  TEST_PASSWORD,
   testPrisma,
   type Client,
   type TestUser,
 } from '../helpers/testApp.ts';
+import { recordingLogger } from '../helpers/logs.ts';
 
 /*
  * Agent runs through the API (PLAN.md sections 9 and 11) with a scripted model: real
@@ -47,8 +50,12 @@ afterEach(async () => {
 afterAll(disconnect);
 
 /** A Kyoto trip with an owner, an editor and a viewer, on an app with this model. */
-async function setup(llm: LlmClient | null, agentSettings: Partial<AgentSettings> = {}) {
-  const built = buildAppWithServices({ llm, agentSettings });
+async function setup(
+  llm: LlmClient | null,
+  agentSettings: Partial<AgentSettings> = {},
+  logger?: Logger,
+) {
+  const built = buildAppWithServices({ llm, agentSettings, ...(logger ? { logger } : {}) });
   services = built.services;
   ({ agent: owner, user: ownerUser } = await signUp(built.app, 'Owner'));
   ({ agent: editor, user: editorUser } = await signUp(built.app, 'Editor'));
@@ -370,6 +377,84 @@ describe('who may do what', () => {
 });
 
 describe('one run at a time, stopping, and limits', () => {
+  it('stops a run when the owner deletes its trip, with no more model calls and no error', async () => {
+    const llm = hangingLlm();
+    const { logger, lines } = recordingLogger();
+    await setup(llm, {}, logger);
+    expect((await startRun(editor)).status).toBe(202);
+    await vi.waitFor(() => expect(llm.requests).toHaveLength(1));
+
+    // The answer comes once the run has closed (D72).
+    expect((await owner.delete(`/api/trips/${tripId}`)).status).toBe(204);
+    expect(lines.map((line) => line.message)).toContain('agent run ended');
+    expect(llm.requests[0]?.signal?.aborted).toBe(true);
+    expect(llm.requests).toHaveLength(1);
+    expect(lines.filter((line) => line.level === 'error')).toEqual([]);
+  });
+
+  it("leaves other trips' runs working when a trip is deleted", async () => {
+    const llm = hangingLlm();
+    await setup(llm);
+    expect((await startRun(editor)).status).toBe(202);
+    await vi.waitFor(() => expect(llm.requests).toHaveLength(1));
+    const otherTrip = await createTrip(owner, { title: 'Another trip' });
+    const other = await owner
+      .post(`/api/trips/${otherTrip}/agent/runs`)
+      .send({ message: 'Plan a day, please.' });
+    expect(other.status).toBe(202);
+    await vi.waitFor(() => expect(llm.requests).toHaveLength(2));
+
+    expect((await owner.delete(`/api/trips/${tripId}`)).status).toBe(204);
+    expect(llm.requests[0]?.signal?.aborted).toBe(true);
+    expect(llm.requests[1]?.signal?.aborted).toBe(false);
+    const run = await owner.get(`/api/agent/runs/${other.body.run.id}`);
+    expect(run.body.run.status).toBe('running');
+  });
+
+  it('ends a run quietly when its trip disappears while the model answers', async () => {
+    const { logger, lines } = recordingLogger();
+    const gate = Promise.withResolvers<void>();
+    let asked = false;
+    await setup(
+      scriptedLlm(async () => {
+        asked = true;
+        await gate.promise;
+        return call('get_trip_context');
+      }),
+      {},
+      logger,
+    );
+    expect((await startRun(editor)).status).toBe(202);
+    await vi.waitFor(() => expect(asked).toBe(true));
+    // Deleted without the route (as a second server process would), so the run is not told.
+    await testPrisma().trip.delete({ where: { id: tripId } });
+    gate.resolve();
+    await services?.agentRunner.idle();
+
+    expect(lines.filter((line) => line.level === 'error')).toEqual([]);
+    expect(lines.map((line) => line.message)).toContain('agent run ended: its trip was deleted');
+  });
+
+  it('stops the runs of trips deleted with an account', async () => {
+    const llm = hangingLlm();
+    const { logger, lines } = recordingLogger();
+    await setup(llm, {}, logger);
+    // The editor's own trip has no one else in it, so it goes with their account.
+    const soloTrip = await createTrip(editor, { title: 'Solo trip' });
+    const started = await editor
+      .post(`/api/trips/${soloTrip}/agent/runs`)
+      .send({ message: 'Plan a day, please.' });
+    expect(started.status).toBe(202);
+    await vi.waitFor(() => expect(llm.requests).toHaveLength(1));
+
+    expect((await editor.delete('/api/auth/me').send({ password: TEST_PASSWORD })).status).toBe(
+      204,
+    );
+    expect(llm.requests[0]?.signal?.aborted).toBe(true);
+    expect(await testPrisma().trip.count({ where: { id: soloTrip } })).toBe(0);
+    expect(lines.filter((line) => line.level === 'error')).toEqual([]);
+  });
+
   it('answers 409 while the trip already has a running run', async () => {
     await setup(hangingLlm());
     expect((await startRun(owner)).status).toBe(202);

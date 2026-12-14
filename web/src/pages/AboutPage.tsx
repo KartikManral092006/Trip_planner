@@ -144,6 +144,10 @@ export function AboutPage() {
             cookie keeps you signed in.
           </li>
           <li>
+            You can delete your account on the Account page, and an owner can delete a trip on its
+            Group tab. Deleting removes the data; it is not hidden or kept.
+          </li>
+          <li>
             Other members of a trip see your display name, pace and interests, never your email. The
             plan shows the lowest budget in the group without saying whose it is; still, treat your
             budget as visible to the group.

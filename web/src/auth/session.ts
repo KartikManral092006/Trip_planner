@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import { fetchCurrentUser, login, logout, register, type User } from '../api/auth.ts';
+import {
+  deleteAccount,
+  fetchCurrentUser,
+  login,
+  logout,
+  register,
+  type User,
+} from '../api/auth.ts';
 
 /*
  * Who is signed in, kept in TanStack Query under one key. Signing in or out replaces it
@@ -49,6 +56,25 @@ export function useLogout() {
     mutationFn: logout,
     onSuccess: () => {
       void navigate('/login', { replace: true });
+      startSession(null);
+    },
+  });
+}
+
+/** What the sign-in page shows after an account was deleted (in its location state). */
+export interface AccountDeletedNotice {
+  accountDeleted: true;
+}
+
+/** Deletes the account, then leaves for the sign-in page as signing out does. */
+export function useDeleteAccount() {
+  const startSession = useStartSession();
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: deleteAccount,
+    onSuccess: () => {
+      const notice: AccountDeletedNotice = { accountDeleted: true };
+      void navigate('/login', { replace: true, state: notice });
       startSession(null);
     },
   });

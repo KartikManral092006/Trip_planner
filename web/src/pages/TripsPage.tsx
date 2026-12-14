@@ -1,15 +1,28 @@
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import type { Trip } from '../api/trips.ts';
+import { ArrivalNotice } from '../components/ArrivalNotice.tsx';
 import { PageError, PageLoading } from '../components/PageStatus.tsx';
 import { formatDayCount, formatTripDates, todayLocal, tripLengthDays } from '../lib/tripDates.ts';
 import { primaryButton } from '../lib/ui.ts';
-import { useTrips } from '../trips/queries.ts';
+import { useTrips, type DeletedTripNotice } from '../trips/queries.ts';
+
+function isDeletedTripNotice(state: unknown): state is DeletedTripNotice {
+  return (
+    typeof state === 'object' &&
+    state !== null &&
+    typeof (state as Partial<DeletedTripNotice>).deletedTrip === 'string'
+  );
+}
 
 /** The signed-in home page: the trips the person belongs to, and a way to start one. */
 export function TripsPage() {
+  const state: unknown = useLocation().state;
   return (
     <div className="flex flex-col gap-8">
       <title>My trips | Tripwise</title>
+      {isDeletedTripNotice(state) ? (
+        <ArrivalNotice>Deleted “{state.deletedTrip}”.</ArrivalNotice>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">My trips</h1>
         <Link to="/trips/new" className={primaryButton}>

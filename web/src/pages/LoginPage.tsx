@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { ApiError } from '../api/client.ts';
-import { useLogin } from '../auth/session.ts';
+import { useLogin, type AccountDeletedNotice } from '../auth/session.ts';
 import { validateLogin, type FieldErrors } from '../auth/validation.ts';
+import { ArrivalNotice } from '../components/ArrivalNotice.tsx';
 import { AuthShell } from '../components/AuthShell.tsx';
 import { FormAlert } from '../components/FormAlert.tsx';
 import { SlowNotice } from '../components/SlowNotice.tsx';
@@ -15,6 +16,8 @@ type Field = 'email' | 'password';
 export function LoginPage() {
   const [searchParams] = useSearchParams();
   const next = searchParams.get('next');
+  const state = useLocation().state as Partial<AccountDeletedNotice> | null;
+  const accountDeleted = state?.accountDeleted === true;
   const login = useLogin();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -54,6 +57,7 @@ export function LoginPage() {
   return (
     <AuthShell>
       <title>Sign in | Tripwise</title>
+      {accountDeleted ? <ArrivalNotice>Your account was deleted.</ArrivalNotice> : null}
       <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Sign in</h1>
       {formError ? <FormAlert>{formError}</FormAlert> : null}
       <form ref={formRef} noValidate onSubmit={onSubmit} className="flex flex-col gap-5">

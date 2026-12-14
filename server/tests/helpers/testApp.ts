@@ -6,7 +6,7 @@ import { AGENT_SETTINGS, type AgentSettings } from '../../src/agent/settings.ts'
 import { createApp } from '../../src/app.ts';
 import { createPrismaClient, type PrismaClient } from '../../src/db.ts';
 import { createEventBus } from '../../src/events/bus.ts';
-import { createLogger } from '../../src/lib/logger.ts';
+import { createLogger, type Logger } from '../../src/lib/logger.ts';
 import { CSRF_HEADER } from '../../src/middleware/csrf.ts';
 import type { RateLimitSettings } from '../../src/middleware/rateLimit.ts';
 import type { PlaceProvider } from '../../src/providers/places.ts';
@@ -66,6 +66,8 @@ export interface BuildOptions extends TestProviders {
   llm?: LlmClient | null;
   agentSettings?: Partial<AgentSettings>;
   heartbeatMs?: number;
+  /** Where log lines go (tests/helpers/logs.ts records them); silent by default. */
+  logger?: Logger;
 }
 
 /** The app and its services, for tests that also drive the agent runner or event bus. */
@@ -74,7 +76,7 @@ export function buildAppWithServices(options: BuildOptions = {}): {
   services: Services;
 } {
   const prisma = testPrisma();
-  const logger = createLogger({ silent: true });
+  const logger = options.logger ?? createLogger({ silent: true });
   const providers = {
     placeProvider: options.placeProvider ?? createRecordedPlaceProvider(),
     routingProvider: options.routingProvider ?? estimateOnlyRouting,

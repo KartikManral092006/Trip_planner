@@ -7,6 +7,7 @@ import { useMembers } from '../../trips/groupQueries.ts';
 import { INTEREST_LABELS, PACE_OPTIONS, ROLE_LABELS } from '../../trips/labels.ts';
 import { useTripContext } from '../../trips/tripContext.ts';
 import { DailySpendingSection } from './DailySpendingSection.tsx';
+import { DeleteTripSection } from './DeleteTripSection.tsx';
 import { InviteSection } from './InviteSection.tsx';
 import { MyPreferencesForm } from './MyPreferencesForm.tsx';
 
@@ -43,6 +44,10 @@ export function GroupTab() {
       {me ? <MyPreferencesForm key={me.userId} trip={trip} me={me} /> : null}
 
       <DailySpendingSection trip={trip} />
+
+      {trip.myRole === 'owner' ? (
+        <DeleteTripSection trip={trip} memberCount={members.data?.length} />
+      ) : null}
     </div>
   );
 }

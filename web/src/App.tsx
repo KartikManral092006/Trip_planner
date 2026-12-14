@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router';
 import { PublicOnly, RequireAuth } from './auth/RequireAuth.tsx';
 import { Layout } from './components/Layout.tsx';
 import { AboutPage } from './pages/AboutPage.tsx';
+import { AccountPage } from './pages/AccountPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { JoinPage } from './pages/JoinPage.tsx';
 import { NewTripPage } from './pages/NewTripPage.tsx';
@@ -27,6 +28,7 @@ export function AppRoutes() {
         </Route>
         <Route element={<RequireAuth />}>
           <Route index element={<TripsPage />} />
+          <Route path="account" element={<AccountPage />} />
           <Route path="trips/new" element={<NewTripPage />} />
           <Route path="trips/:tripId" element={<TripPage />}>
             <Route index element={<PlanTab />} />

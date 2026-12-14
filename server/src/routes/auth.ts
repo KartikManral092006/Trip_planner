@@ -9,6 +9,7 @@ import type { SessionService } from '../auth/sessions.ts';
 import { parseInput } from '../http/validate.ts';
 import { plainText } from '../http/schemas.ts';
 import { currentUser, requireAuth } from '../middleware/auth.ts';
+import type { AgentRunner } from '../agent/runner.ts';
 import type { AuthService } from '../services/authService.ts';
 
 const emailSchema = z.email().max(254);
@@ -48,8 +49,9 @@ export function authRoutes(deps: {
   authService: AuthService;
   sessions: SessionService;
   authLimiter: RequestHandler;
+  agentRunner: Pick<AgentRunner, 'stopDeletedTripRuns'>;
 }): Router {
-  const { authService, sessions, authLimiter } = deps;
+  const { authService, sessions, authLimiter, agentRunner } = deps;
   const router = Router();
 
   const startSession = async (res: Response, userId: string) => {
@@ -79,9 +81,11 @@ export function authRoutes(deps: {
     res.json({ user: req.user });
   });
 
-  router.delete('/me', requireAuth, async (req, res) => {
+  // Behind the sign-in limit: it checks a password, so it must not allow guessing (D72).
+  router.delete('/me', authLimiter, requireAuth, async (req, res) => {
     const { password } = parseInput(deleteAccountSchema, req.body);
-    await authService.deleteAccount(currentUser(req).id, password);
+    const deletedTripIds = await authService.deleteAccount(currentUser(req).id, password);
+    await agentRunner.stopDeletedTripRuns(deletedTripIds);
     res.clearCookie(sessions.cookieName, sessions.clearCookieOptions);
     res.status(204).end();
   });

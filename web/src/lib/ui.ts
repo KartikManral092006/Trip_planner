@@ -17,6 +17,11 @@ export const quietButton =
 export const textLink =
   'font-semibold text-cobalt underline decoration-2 underline-offset-4 hover:text-cobalt-deep';
 
+/** For an action that deletes something for good, after the person has confirmed it. */
+export const dangerButton =
+  'inline-flex h-12 items-center justify-center rounded-md bg-danger px-5 font-semibold text-white ' +
+  'transition-colors hover:bg-danger-deep disabled:cursor-wait disabled:opacity-75';
+
 /** For an action beside the main one, such as stopping the assistant. */
 export const secondaryButton =
   'inline-flex h-10 items-center rounded-md border-2 border-cobalt bg-white px-4 font-semibold ' +
