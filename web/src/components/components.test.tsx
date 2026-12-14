@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { SLOW_REQUEST_MS } from '../lib/ui.ts';
 import { SiteFooter } from './SiteFooter.tsx';
@@ -56,7 +57,11 @@ describe('TextField', () => {
 
 describe('SiteFooter', () => {
   it('credits every data provider with a link (PLAN.md section 3; DECISIONS P1–P3)', () => {
-    render(<SiteFooter />);
+    render(
+      <MemoryRouter>
+        <SiteFooter />
+      </MemoryRouter>,
+    );
     expect(screen.getByRole('link', { name: '© OpenStreetMap contributors' })).toHaveAttribute(
       'href',
       'https://www.openstreetmap.org/copyright',
@@ -69,5 +74,6 @@ describe('SiteFooter', () => {
       'href',
       'https://open-meteo.com/',
     );
+    expect(screen.getByRole('link', { name: 'About Tripwise' })).toHaveAttribute('href', '/about');
   });
 });

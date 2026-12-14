@@ -1290,6 +1290,39 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   forecast route returned 3 days with values. Read again, it came from the cache (11 ms),
   and the server log showed 1 request to Open-Meteo for 6 lookups.
 
+### D71. The About page
+
+- **Open to everyone** at `/about`, signed in or not, with an "About Tripwise" link in the
+  footer of every page. It covers what PLAN.md sections 13 and 15 ask for: how a plan is
+  made, measured results, data credits, who receives what, limits, and the notice that
+  plans are suggestions built on open data that can be wrong or out of date, to be checked
+  before travelling (near the top, set apart).
+- **Results say "Not yet measured."** with what the evaluation in section 12 will compare.
+  No number appears until `npm run eval` has measured it.
+- **Every statement comes from a decision or the code,** so the page is a list of promises
+  to keep true: what the model receives (D45: members as "Member A", no names, emails,
+  trip titles or item notes; the request as written), the password hash (D15), the one
+  cookie (D17), self-hosted fonts and no third-party scripts, and server-side calls to
+  the data services. Numbers that live in server settings (distance limit, runs per day)
+  are not repeated, so the page does not go stale when one changes. The exception is
+  Open-Meteo's 16 days (P3).
+- **Groq's terms instead of PLAN.md's general sentence.** Section 15 asks the page to say
+  that free model tiers may use what they receive to improve the provider's products.
+  Groq's data page (https://console.groq.com/docs/your-data, read 2026-12-14) says
+  something more specific: by default it does not keep inference requests; it may log
+  inputs and outputs for up to 30 days while troubleshooting errors or investigating
+  suspected abuse; the account owner can opt out in Data Controls; what it keeps is stored
+  in the United States. The page says nothing about training or about free accounts. The
+  About page states those terms with the date read, says free services' terms can change,
+  and advises writing nothing in a request one would not want an outside service to read.
+- **Budgets are not called private.** The Group tab hides other members' amounts, but the
+  API still sends them (D68 open item), and the plan shows the lowest budget in the group.
+  The page says to treat your budget as visible to the group.
+- **Deleting is not mentioned yet.** The API deletes accounts and trips (D47), but the web
+  app has no way to do it yet (open item).
+- **One drawing for ordered steps.** The sign-in panel's route (dots on a line) became
+  `RouteStops`, drawn on ink there and on paper here, so the two cannot drift apart.
+
 ## Provider rules applied
 
 Every service's documentation was read on 2026-12-13.
@@ -1430,6 +1463,15 @@ Sources: https://console.groq.com/docs/ pages `models`, `rate-limits`, `errors`,
 ---
 
 ## Open items for the human
+
+- **Deleting an account or a trip (PLAN.md section 15, D47):** the API does both, but the
+  web app has no button for either yet. Decide whether they belong in Phase 5 (the
+  checkpoint) or later; the About page should mention them once they exist.
+
+- **Groq's 30-day logging (D71):** Groq may keep requests for up to 30 days to investigate
+  errors or abuse, unless the account owner opts out in Data Controls
+  (https://console.groq.com/settings/data-controls). Decide whether to opt out; if you do,
+  update the About page.
 
 - **Members' budget amounts (D68):** the web app shows only your own, but the API sends
   every member's amount to every member. Decide whether `GET /trips/:id/members` should

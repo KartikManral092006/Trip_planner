@@ -1,6 +1,7 @@
 import { Route, Routes } from 'react-router';
 import { PublicOnly, RequireAuth } from './auth/RequireAuth.tsx';
 import { Layout } from './components/Layout.tsx';
+import { AboutPage } from './pages/AboutPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { JoinPage } from './pages/JoinPage.tsx';
 import { NewTripPage } from './pages/NewTripPage.tsx';
@@ -35,6 +36,7 @@ export function AppRoutes() {
         </Route>
         {/* Open to everyone: the page itself asks a signed-out visitor to sign in. */}
         <Route path="join/:token" element={<JoinPage />} />
+        <Route path="about" element={<AboutPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

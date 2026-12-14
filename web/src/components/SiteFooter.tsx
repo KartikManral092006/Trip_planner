@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { textLink } from '../lib/ui.ts';
 
 /*
@@ -32,6 +33,12 @@ export function SiteFooter() {
             </a>
           </li>
         </ul>
+        <p>
+          <Link to="/about" className={textLink}>
+            About Tripwise
+          </Link>
+          : how plans are made, what is shared and the limits.
+        </p>
       </div>
     </footer>
   );
