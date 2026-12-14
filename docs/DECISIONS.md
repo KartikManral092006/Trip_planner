@@ -583,7 +583,7 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   are built (decided by the human). The tool list is the agent's permissions (PLAN.md
   section 15): nothing accepts plans, changes members or budgets, deletes or sends messages
   outside the trip.
-- **`search_places` takes a category (one of 22) or a name, never both:** the same search
+- **`search_places` takes a category (one of 21) or a name, never both:** the same search
   members use (D30), instead of PLAN.md's free `query`. It returns at most 8 places with
   their IDs, names cut to 80 characters, and the distance from the destination centre.
 - **Untrusted text.** The system prompt holds no trip data and says that tool results and
@@ -1404,6 +1404,53 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
 - **Alternative not taken:** choosing words on the server. The words for the API's other
   values (roles, paces, interests, budget categories) are already in `labels.ts`, so these
   join them, and the API passes Nominatim's value as it is.
+
+### D75. Phase 6 started before Phase 5's check was finished (decided by the human)
+
+- **What was checked (2026-12-14), in headless Chrome against the local app:** the owner
+  registered at 1280 px; created a trip, choosing among three places "Jaipur" matched;
+  saved their budget, pace and interests; and made an editor invite link. A second person,
+  at 390 px, opened the link signed out, signed up from it, joined, and saved their own
+  constraints. The owner's page showed the new member without a reload. All passed. No
+  page scrolled sideways, and the API logged no errors.
+- **Not checked:** running the agent, watching its steps and accepting a plan. The request
+  was refused with the app's daily limit: both of that UTC day's runs (D57) had gone to
+  Phase 4's runs 5 and 6, and no run was spent. Accepting also needs a plan with no
+  errors, and no real run has produced one yet (D63).
+- **Decision:** the human does the remaining steps in the phone test with a friend
+  (Phase 5's checkpoint), and Phase 6 starts now. Phase 5 is not yet accepted.
+- The check found one bug, fixed in D74.
+
+### D76. Voting, re-planning and alerts: the human's choices, and the tables
+
+- **Re-planning is a flag and a button (decided by the human).** PLAN.md section 1 says the
+  agent re-plans when a constraint changes or the forecast turns bad; section 11 says a
+  constraint change does not start a run. Chosen: the trip is flagged with the reasons, and
+  an owner or editor presses "Re-plan" to start a run, recorded with trigger
+  `constraint_change` or `forecast_alert`. Nothing spends the 2 runs a day unasked, and the
+  forecast job needs no model key.
+- **Live alerts through Postgres NOTIFY (decided by the human).** The forecast job runs in
+  GitHub Actions and writes to the database directly (PLAN.md section 5), outside the API
+  process. It sends a NOTIFY; the API listens and publishes `alert.created`. **To check in
+  Phase 8:** the database host must allow a direct connection that can LISTEN.
+- **Only the owner closes a proposal (decided by the human).** The result is counted from
+  the votes; a tie has no winner. Voting for a plan version never accepts it: the owner
+  still does (PLAN.md section 9).
+- **The result is counted, not stored.** Deleting an account or leaving a trip removes that
+  person's votes (PLAN.md section 7), so a stored winner could disagree with the votes
+  shown.
+- **"Needs a re-plan" is worked out, not stored.** A trip needs one when its accepted plan's
+  stored report has errors or it has an open weather alert. PLAN.md names no field for the
+  flag, and a stored one could disagree with the report.
+- **The database enforces who votes on what** (as D25 does for earlier rules). A vote names
+  its trip, proposal and option, with composite foreign keys: `(proposal_id, trip_id)` to
+  proposals, `(option_id, proposal_id)` to options, and `(trip_id, user_id)` to trip members.
+  So only a member votes, only on an option of that proposal, and leaving the trip removes
+  the vote. Also: 2 to 4 options are numbered 1 to 4, questions are 1 to 300 characters,
+  labels 1 to 120, and closing and resolving times are set exactly when closed or resolved.
+- **Weather alerts** keep the reason as a value (`rain_risk`, validator warning 1) and the
+  forecast numbers as details, so the page words them. At most one open alert per item and
+  reason (a partial unique index), so the job can run again without duplicates.
 
 ## Provider rules applied
 

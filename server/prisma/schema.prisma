@@ -123,6 +123,21 @@ enum MessageRole {
   @@map("message_role")
 }
 
+enum ProposalStatus {
+  open
+  closed
+
+  @@map("proposal_status")
+}
+
+// Why the forecast job raised an alert. Rain on an outdoor item is the only one so far
+// (validator warning 1, PLAN.md section 8).
+enum WeatherAlertReason {
+  rain_risk
+
+  @@map("weather_alert_reason")
+}
+
 model User {
   id           String   @id @default(uuid(7)) @db.Uuid
   // Always stored trimmed and lowercased by the auth service.
@@ -167,6 +182,8 @@ model Trip {
   plans           Plan[]
   agentRuns       AgentRun[]
   messages        TripMessage[]
+  proposals       Proposal[]
+  weatherAlerts   WeatherAlert[]
 
   @@index([ownerId])
   @@map("trips")
@@ -184,6 +201,9 @@ model TripMember {
   interests       String[]   @default([])
   pace            Pace       @default(normal)
   joinedAt        DateTime   @default(now()) @map("joined_at") @db.Timestamptz(3)
+
+  // Leaving the trip or deleting the account removes the member's votes (PLAN.md section 7).
+  votes Vote[]
 
   @@id([tripId, userId])
   @@index([userId])
@@ -298,8 +318,9 @@ model Plan {
   createdByRun   AgentRun?  @relation(fields: [createdByRunId], references: [id], onDelete: SetNull)
   createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  items PlanItem[]
-  legs  PlanLeg[]
+  items           PlanItem[]
+  legs            PlanLeg[]
+  proposalOptions ProposalOption[]
 
   @@unique([tripId, versionNo])
   @@index([createdByRunId])
@@ -325,8 +346,9 @@ model PlanItem {
   costSource       CostSource? @map("cost_source")
   notes            String?
 
-  legFrom PlanLeg? @relation("LegFrom")
-  legTo   PlanLeg? @relation("LegTo")
+  legFrom       PlanLeg?       @relation("LegFrom")
+  legTo         PlanLeg?       @relation("LegTo")
+  weatherAlerts WeatherAlert[]
 
   @@unique([planId, dayNo, position])
   @@index([placeId])
@@ -378,9 +400,10 @@ model AgentRun {
   startedAt     DateTime         @default(now()) @map("started_at") @db.Timestamptz(3)
   finishedAt    DateTime?        @map("finished_at") @db.Timestamptz(3)
 
-  steps    AgentStep[]
-  messages TripMessage[]
-  plans    Plan[]
+  steps     AgentStep[]
+  messages  TripMessage[]
+  plans     Plan[]
+  proposals Proposal[]
 
   @@index([tripId, startedAt])
   @@index([triggeredById, startedAt])
@@ -428,4 +451,97 @@ model TripMessage {
   @@index([tripId, createdAt])
   @@index([runId])
   @@map("trip_messages")
+}
+
+// ---------------------------------------------------------------------------------------
+// Phase 6: voting and weather alerts
+// ---------------------------------------------------------------------------------------
+
+// A question the agent put to the group (propose_options), with 2 to 4 options. The owner
+// closes it (D76); the result is counted from the votes, so it is never stored twice.
+model Proposal {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  tripId         String         @map("trip_id") @db.Uuid
+  trip           Trip           @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  question       String
+  status         ProposalStatus @default(open)
+  createdByRunId String?        @map("created_by_run_id") @db.Uuid
+  createdByRun   AgentRun?      @relation(fields: [createdByRunId], references: [id], onDelete: SetNull)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  closedAt       DateTime?      @map("closed_at") @db.Timestamptz(3)
+
+  options ProposalOption[]
+  votes   Vote[]
+
+  // Lets a vote name its trip and proposal together, so they cannot disagree.
+  @@unique([id, tripId])
+  @@index([tripId, createdAt])
+  @@index([createdByRunId])
+  @@map("proposals")
+}
+
+model ProposalOption {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  proposalId String   @map("proposal_id") @db.Uuid
+  proposal   Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  // Order on screen, from 1.
+  position   Int
+  label      String
+  // A short explanation the agent gave, if any.
+  details    Json?
+  // When the option is a plan version. Voting for it never accepts it: the owner does.
+  planId     String?  @map("plan_id") @db.Uuid
+  plan       Plan?    @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  votes Vote[]
+
+  // Lets a vote name its option and proposal together, so it cannot pick another
+  // proposal's option.
+  @@unique([id, proposalId])
+  @@unique([proposalId, position])
+  @@index([planId])
+  @@map("proposal_options")
+}
+
+// One vote per member per proposal (PLAN.md section 7), changed by overwriting it while the
+// proposal is open.
+model Vote {
+  proposalId String         @map("proposal_id") @db.Uuid
+  tripId     String         @map("trip_id") @db.Uuid
+  userId     String         @map("user_id") @db.Uuid
+  optionId   String         @map("option_id") @db.Uuid
+  proposal   Proposal       @relation(fields: [proposalId, tripId], references: [id, tripId], onDelete: Cascade)
+  option     ProposalOption @relation(fields: [optionId, proposalId], references: [id, proposalId], onDelete: Cascade)
+  // Only a member can vote, and leaving the trip removes the vote.
+  member     TripMember     @relation(fields: [tripId, userId], references: [tripId, userId], onDelete: Cascade)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@id([proposalId, userId])
+  @@index([optionId, proposalId])
+  @@index([tripId, userId])
+  @@map("votes")
+}
+
+// Raised by the forecast re-check job for an item of the accepted plan, and resolved when
+// the forecast improves or the item is no longer in the accepted plan. At most one open
+// alert per item and reason, by a partial unique index in the migration.
+model WeatherAlert {
+  id         String             @id @default(uuid(7)) @db.Uuid
+  tripId     String             @map("trip_id") @db.Uuid
+  trip       Trip               @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  planItemId String             @map("plan_item_id") @db.Uuid
+  planItem   PlanItem           @relation(fields: [planItemId], references: [id], onDelete: Cascade)
+  // The item's day, as a date.
+  date       DateTime           @db.Date
+  reason     WeatherAlertReason
+  // The forecast values behind it (rain chance and amount), as the job read them.
+  details    Json
+  resolved   Boolean            @default(false)
+  resolvedAt DateTime?          @map("resolved_at") @db.Timestamptz(3)
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([tripId, resolved])
+  @@index([planItemId])
+  @@map("weather_alerts")
 }

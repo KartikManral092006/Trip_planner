@@ -43,7 +43,8 @@ export function testPrisma(): PrismaClient {
 /** Empties every table. Test files run one at a time (see vitest.config.ts). */
 export async function resetDatabase(): Promise<void> {
   await testPrisma().$executeRaw`
-    TRUNCATE "agent_steps", "trip_messages", "agent_runs",
+    TRUNCATE "votes", "proposal_options", "proposals", "weather_alerts",
+             "agent_steps", "trip_messages", "agent_runs",
              "plan_legs", "plan_items", "plans", "category_budgets", "invites",
              "trip_members", "trips", "users", "places", "api_cache", "provider_slots" CASCADE`;
 }
