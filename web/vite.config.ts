@@ -1,7 +1,20 @@
+/// <reference types="vitest/config" />
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
+  server: {
+    // In development the browser talks only to Vite (port 5173), which forwards /api to the
+    // API server. The browser sees one origin, so the session cookie and the API's
+    // same-origin checks (D18, APP_ORIGIN) work as they will when Express serves the build
+    // (D5). The proxy passes the Origin header through unchanged.
+    proxy: { '/api': 'http://localhost:3000' },
+  },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.ts'],
+  },
 });

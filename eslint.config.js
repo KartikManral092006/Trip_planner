@@ -52,6 +52,12 @@ export default defineConfig(
     languageOptions: { globals: globals.browser },
   },
 
+  // Test files and helpers are never hot-reloaded, so the fast-refresh rule does not apply.
+  {
+    files: ['web/src/test/**/*.{ts,tsx}', 'web/src/**/*.test.{ts,tsx}'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
+
   // Plain JavaScript config files such as this one.
   {
     files: ['**/*.js'],

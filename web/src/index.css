@@ -1,0 +1,43 @@
+@import 'tailwindcss';
+
+/*
+ * Tripwise design tokens. Indigo and white like Jaipur's blue pottery, with marigold for the
+ * route line only: marigold is too light for text or focus rings on this background.
+ */
+@theme {
+  --color-paper: #f7f8fb;
+  --color-ink: #1b2a4a;
+  --color-muted: #4a5878;
+  --color-cobalt: #2747b8;
+  --color-cobalt-deep: #1d3591;
+  --color-marigold: #f0a202;
+  --color-mist: #dce3f0;
+  --color-danger: #b42318;
+  --color-danger-wash: #fdf0ef;
+
+  --font-sans: 'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* One visible focus style for every control, for keyboard users. */
+  :focus-visible {
+    outline: 3px solid var(--color-cobalt);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

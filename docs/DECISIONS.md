@@ -1032,6 +1032,71 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   formula (5 m short at 60° N); no pole case; no clamp at the antimeridian or the south
   pole; the join taking the wrong side twice.
 
+### D63. Phase 4 closed without its real-run check (decided by the human)
+
+- **Decision:** on 2026-12-14 the human closed Phase 4 without its acceptance check ("one
+  real run produces a valid draft plan for a test destination", PLAN.md section 14) and
+  without the full checkpoint (reading the steps of three real runs; runs 5 and 6 were
+  shown). In the human's words: "I just want to build the project" and "I don't need to
+  prove it."
+- **Waived, not passed.** With the real model (`openai/gpt-oss-120b` on Groq), the agent has
+  not produced a plan without validator errors: six real runs, the best (run 4) ending with
+  2 errors, runs 5 and 6 on HTTP 413. D59 to D62 address the failures seen and have not been
+  tried in a real run. Every agent test with the scripted model passes.
+- **Consequences:** Phase 5's acceptance flow ends with "run the agent, see live steps,
+  accept a plan". Accepting needs a plan with zero errors, so that last step can be shown
+  only once a real run produces one. How well the agent plans stays "TBD (not yet
+  measured)" in the README and the About page until Phase 7 (PLAN.md rule 9).
+- Real runs can still be made when Groq's daily quota allows; their results go here.
+
+---
+
+## Phase 5
+
+### D64. Frontend libraries and how they are set up
+
+- **Choice:** React Router 8.5.4 in declarative mode (`<BrowserRouter>` and `<Routes>`), TanStack
+  Query 5.108.7 for everything read from the API, Tailwind CSS 4.3.5 through its Vite
+  plugin, and the Atkinson Hyperlegible Next font served from the app itself (Fontsource).
+  Tests: Vitest with jsdom, Testing Library and user-event. Docs read on 2026-12-14: React
+  Router v8 ships as `react-router` only (`react-router-dom` is gone); Tailwind v4 keeps
+  its theme in CSS (`@theme` in `index.css`), with no config file.
+- **Why declarative mode:** the app has five pages and the data lives in TanStack Query, so
+  the router's own data loading (data mode) would do the same job twice.
+- **Why a self-hosted font:** no request to a font CDN, so no visitor data goes to a third
+  party, and the page works offline in development.
+- **Development proxy:** Vite forwards `/api` to the API on port 3000, so the browser sees
+  one origin as it will in production (D5). The cookie, `SameSite=Lax`, and the
+  CSRF and origin checks (D18) work unchanged. Checked through the proxy on 2026-12-14: a
+  sign-in with the CSRF header reached the API (401 wrong password); without it, 403.
+- **Every API call goes through `web/src/api/client.ts`:** it adds the CSRF header on
+  changes, and turns failures into an `ApiError` with a message the page can show. A
+  dropped connection becomes status 0; a non-API error page becomes a plain message. A
+  failed read is retried at most twice, and only for status 0 or 5xx.
+
+### D65. Sign-in and sign-up pages
+
+- **Who is signed in** is one TanStack Query entry (`GET /api/auth/me`; 401 means nobody).
+  Signing in, signing up or signing out replaces it and drops every other cached answer, so
+  one person's trips never show for the next. Not `queryClient.clear()`: that also drops
+  the session entry the header is watching, and the page then never sees the new user (a
+  test caught this).
+- **Redirects:** a signed-out visitor to a members-only page goes to `/login?next=<page>`,
+  and comes back there after signing in. `next` is followed only when it is a path on this
+  site (not `//host`, `/\host`, control characters or the sign-in pages), so the link cannot
+  send someone to another site (an open redirect). The API still checks every request; the
+  redirect only spares a page of errors.
+- **Form checks** in the browser repeat the API's limits (password 15 to 128 characters,
+  counted as the API counts them; name up to 60). They only save a round trip; the API's
+  answers are shown on the field they name, such as "An account with this email already
+  exists." on Email. Focus moves to the first field with a problem.
+- **Slow server:** after 5 seconds a pending request says the server may be starting, since
+  the free host sleeps when unused (PLAN.md section 13).
+- **Sign-out** that answers 401 counts as signed out (the session had already ended).
+- **Footer credits:** OpenStreetMap and Open-Meteo use the wording P1 and P3 require.
+  openrouteservice gets a plain "Travel times by openrouteservice" link until its required
+  wording is read (P2, open item).
+
 ---
 
 ## Provider rules applied
@@ -1174,6 +1239,9 @@ Sources: https://console.groq.com/docs/ pages `models`, `rate-limits`, `errors`,
 ---
 
 ## Open items for the human
+
+- **Phase 4's real-run check (D63):** waived. The agent has not yet produced a plan without
+  errors with the real model; try a real run when Groq's daily quota allows.
 
 - **Groq (Phase 4):** create an API key at https://console.groq.com/keys and add
   `GROQ_API_KEY=...` and `LLM_MODEL=openai/gpt-oss-120b` to `.env` yourself (never paste the
