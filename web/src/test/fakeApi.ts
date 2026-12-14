@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import type { RunStep, RunWithSteps, TripMessage } from '../api/agent.ts';
 import type { Member } from '../api/group.ts';
+import type { Plan, PlanItem, PlanSummary } from '../api/plans.ts';
 import type { Trip } from '../api/trips.ts';
 
 /*
@@ -190,5 +191,75 @@ export function aMessage(overrides: Partial<TripMessage> & Pick<TripMessage, 'id
     runId: 'run-1',
     createdAt: '2026-12-14T10:00:00.000Z',
     ...overrides,
+  };
+}
+
+/** What the Plan tab reads for a trip with no plan yet: no versions and no forecast days. */
+export const emptyPlanTab = (tripId: string): Record<string, Reply> => ({
+  [`GET /api/trips/${tripId}/plans`]: { status: 200, body: { plans: [] } },
+  [`GET /api/trips/${tripId}/forecast`]: { status: 200, body: { days: [] } },
+});
+
+/** A plan item as the API returns it: by default Amber Fort from 09:00 to 10:30, no cost. */
+export function aPlanItem(overrides: Partial<PlanItem> & Pick<PlanItem, 'id'>): PlanItem {
+  return {
+    position: 1,
+    place: {
+      id: 'place-amber',
+      name: 'Amber Fort',
+      localName: null,
+      category: 'historic:castle',
+      lat: 26.9855,
+      lon: 75.8513,
+      address: 'Amer, Jaipur, Rajasthan, India',
+    },
+    start: '09:00',
+    end: '10:30',
+    outdoor: false,
+    costPerPerson: null,
+    costSource: null,
+    notes: null,
+    travelFromPrevious: null,
+    ...overrides,
+  };
+}
+
+/** A plan version as GET /api/plans/:id returns it: by default a draft with no findings. */
+export function aPlan(overrides: Partial<Plan> & Pick<Plan, 'id'>): Plan {
+  return {
+    tripId: 't3',
+    versionNo: 1,
+    status: 'draft',
+    createdAt: '2026-12-14T10:00:00.000Z',
+    validation: {
+      errors: [],
+      warnings: [],
+      totals: {
+        currency: 'INR',
+        tripDays: 3,
+        categoriesPerPerson: '15000.00',
+        knownItemCostsPerPerson: '0.00',
+        totalPerPerson: '15000.00',
+        isLowerBound: false,
+        lowestMemberBudget: '25000.00',
+        withinBudget: true,
+      },
+      validatedAt: '2026-12-14T10:00:00.000Z',
+    },
+    days: [{ dayNo: 1, date: '2027-01-15', items: [aPlanItem({ id: 'i1' })] }],
+    ...overrides,
+  };
+}
+
+/** The list entry for a plan version. */
+export function aPlanSummary(plan: Plan): PlanSummary {
+  return {
+    id: plan.id,
+    versionNo: plan.versionNo,
+    status: plan.status,
+    createdAt: plan.createdAt,
+    validatedAt: plan.validation.validatedAt,
+    errorCount: plan.validation.errors.length,
+    warningCount: plan.validation.warnings.length,
   };
 }

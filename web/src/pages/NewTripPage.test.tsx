@@ -1,6 +1,14 @@
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { aTrip, apiError, deferred, fakeApi, signedIn, type Route } from '../test/fakeApi.ts';
+import {
+  aTrip,
+  apiError,
+  deferred,
+  emptyPlanTab,
+  fakeApi,
+  signedIn,
+  type Route,
+} from '../test/fakeApi.ts';
 import { renderApp } from '../test/renderApp.tsx';
 
 const location = () => screen.getByTestId('location').textContent;
@@ -52,6 +60,7 @@ describe('NewTripPage', () => {
     const api = fakeApi({
       'GET /api/auth/me': signedIn,
       'POST /api/trips': { status: 201, body: { trip: created } },
+      ...emptyPlanTab('new-trip'),
     });
     const { user } = renderApp('/trips/new');
     expect(
@@ -78,6 +87,7 @@ describe('NewTripPage', () => {
     fakeApi({
       'GET /api/auth/me': signedIn,
       'POST /api/trips': { status: 201, body: { trip: created } },
+      ...emptyPlanTab('new-trip'),
       'GET /api/trips': { status: 200, body: { trips: [created] } },
     });
     const { user } = renderApp('/trips/new', ['/']);
@@ -116,6 +126,7 @@ describe('NewTripPage', () => {
   it('lets the person choose when the destination matches several places', async () => {
     const api = fakeApi({
       'GET /api/auth/me': signedIn,
+      ...emptyPlanTab('new-trip'),
       'POST /api/trips': (request) =>
         (request.body as { destinationRef?: string }).destinationRef === undefined
           ? ambiguous
@@ -153,6 +164,7 @@ describe('NewTripPage', () => {
   it('drops the list of places when the destination is changed', async () => {
     const api = fakeApi({
       'GET /api/auth/me': signedIn,
+      ...emptyPlanTab('new-trip'),
       'POST /api/trips': (request) =>
         (request.body as { destination: string }).destination === 'Springfield'
           ? ambiguous
@@ -229,7 +241,11 @@ describe('NewTripPage', () => {
 
   it('shows that it is working and cannot be sent twice', async () => {
     const answer = deferred();
-    const api = fakeApi({ 'GET /api/auth/me': signedIn, 'POST /api/trips': answer.route });
+    const api = fakeApi({
+      'GET /api/auth/me': signedIn,
+      'POST /api/trips': answer.route,
+      ...emptyPlanTab('new-trip'),
+    });
     const { user } = renderApp('/trips/new');
     await fillIn(user, GOA);
     await user.click(screen.getByRole('button', { name: 'Create trip' }));

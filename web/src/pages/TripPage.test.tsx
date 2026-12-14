@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { aTrip, apiError, fakeApi, signedIn, tripNotFound } from '../test/fakeApi.ts';
+import { aTrip, apiError, emptyPlanTab, fakeApi, signedIn, tripNotFound } from '../test/fakeApi.ts';
 import { renderApp } from '../test/renderApp.tsx';
 
 describe('TripPage', () => {
@@ -11,6 +11,7 @@ describe('TripPage', () => {
         status: 200,
         body: { trip: aTrip({ id: 't3', myRole: 'viewer' }) },
       },
+      ...emptyPlanTab('t3'),
     });
     renderApp('/trips/t3');
     expect(
@@ -42,6 +43,7 @@ describe('TripPage', () => {
         ++calls === 1
           ? apiError(500, 'INTERNAL_ERROR', 'Something went wrong.')
           : { status: 200, body: { trip: aTrip({ id: 't3' }) } },
+      ...emptyPlanTab('t3'),
     });
     const { user } = renderApp('/trips/t3');
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load the trip");

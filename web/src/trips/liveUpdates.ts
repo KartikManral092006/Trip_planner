@@ -2,6 +2,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { messagesKey, runKey, runsKey } from '../api/agent.ts';
 import { membersKey } from '../api/group.ts';
+import { plansKey } from '../api/plans.ts';
 import { tripKey } from '../api/trips.ts';
 
 /*
@@ -29,7 +30,14 @@ export function reconnectDelayMs(failures: number, random: () => number = Math.r
 }
 
 /** The events the server sends (TripEvent in server/src/events/bus.ts) that a page uses. */
-const EVENT_TYPES = ['run.started', 'run.step', 'run.finished', 'member.joined'] as const;
+const EVENT_TYPES = [
+  'run.started',
+  'run.step',
+  'run.finished',
+  'plan.created',
+  'plan.accepted',
+  'member.joined',
+] as const;
 type EventType = (typeof EVENT_TYPES)[number];
 
 /** The event's runId, or null when the data is not what the server sends. */
@@ -63,6 +71,14 @@ function applyEvent(queryClient: QueryClient, tripId: string, type: EventType, d
       invalidate(messagesKey(tripId));
       break;
     }
+    case 'plan.created':
+      // A new version for the list; the versions already read have not changed.
+      void queryClient.invalidateQueries({ queryKey: plansKey(tripId), exact: true });
+      break;
+    case 'plan.accepted':
+      // The accepted version and the one it replaced both changed status.
+      invalidate(plansKey(tripId));
+      break;
     case 'member.joined':
       invalidate(membersKey(tripId));
       break;

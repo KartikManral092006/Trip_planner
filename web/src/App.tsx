@@ -9,7 +9,7 @@ import { RegisterPage } from './pages/RegisterPage.tsx';
 import { TripPage } from './pages/TripPage.tsx';
 import { AssistantTab } from './pages/trip/AssistantTab.tsx';
 import { GroupTab } from './pages/trip/GroupTab.tsx';
-import { NotBuiltTab } from './pages/trip/NotBuiltTab.tsx';
+import { PlanTab } from './pages/trip/PlanTab.tsx';
 import { TripsPage } from './pages/TripsPage.tsx';
 
 /**
@@ -28,7 +28,7 @@ export function AppRoutes() {
           <Route index element={<TripsPage />} />
           <Route path="trips/new" element={<NewTripPage />} />
           <Route path="trips/:tripId" element={<TripPage />}>
-            <Route index element={<NotBuiltTab name="Plan" />} />
+            <Route index element={<PlanTab />} />
             <Route path="group" element={<GroupTab />} />
             <Route path="assistant" element={<AssistantTab />} />
           </Route>

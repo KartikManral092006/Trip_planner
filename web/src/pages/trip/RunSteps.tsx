@@ -7,7 +7,11 @@ import { SlowNotice } from '../../components/SlowNotice.tsx';
 import { secondaryButton, textLink } from '../../lib/ui.ts';
 import { useRun, useStopRun } from '../../trips/assistantQueries.ts';
 import type { LiveStatus } from '../../trips/liveUpdates.ts';
-import { describeSteps, runOutcome, savedADraft } from '../../trips/steps.ts';
+import { describeSteps, lastSavedVersion, runOutcome, savedADraft } from '../../trips/steps.ts';
+
+/** The Plan tab, opened at the version the run saved last when the run said which. */
+const draftLink = (tripId: string, version: number | null) =>
+  version === null ? `/trips/${tripId}` : `/trips/${tripId}?version=${version}`;
 
 // A button that reads as a link, aligned with the text above it (no padding of its own).
 const linkButton = `inline-flex h-10 items-center ${textLink}`;
@@ -141,7 +145,7 @@ function RunRoute({ run, trip }: { run: RunWithSteps; trip: Trip }) {
         <SlowNotice pending={stop.isPending} />
         {savedADraft(run.steps) && !running ? (
           <p>
-            <Link to={`/trips/${trip.id}`} className={textLink}>
+            <Link to={draftLink(trip.id, lastSavedVersion(run.steps))} className={textLink}>
               See the draft plan
             </Link>
           </p>

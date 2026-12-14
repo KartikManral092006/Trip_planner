@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { multilineTextProblem } from '../lib/plainText.ts';
 import { MAX_RETRY_MS, reconnectDelayMs } from './liveUpdates.ts';
 import { aRunStep as aStep } from '../test/fakeApi.ts';
-import { describeSteps, formatMinutes, runOutcome, savedADraft } from './steps.ts';
+import { formatMinutes } from '../lib/duration.ts';
+import { describeSteps, lastSavedVersion, runOutcome, savedADraft } from './steps.ts';
 
 const modelStep = (stepNo: number, ok = true) =>
   aStep({
@@ -293,6 +294,30 @@ describe('savedADraft', () => {
     expect(savedADraft([aStep({ stepNo: 1, toolName: 'save_draft_plan' })])).toBe(true);
     expect(savedADraft([aStep({ stepNo: 1, toolName: 'save_draft_plan', ok: false })])).toBe(false);
     expect(savedADraft([fortSearch])).toBe(false);
+  });
+});
+
+describe('lastSavedVersion', () => {
+  const save = (stepNo: number, versionNo: unknown, ok = true) =>
+    aStep({ stepNo, toolName: 'save_draft_plan', ok, result: ok ? { versionNo } : { error: 'x' } });
+
+  it('is the version of the last save that worked, in step order', () => {
+    expect(lastSavedVersion([save(5, 3), save(2, 2)])).toBe(3);
+    expect(lastSavedVersion([save(2, 2), save(5, 3, false)])).toBe(2);
+    // A save that failed never counts, whatever its result holds.
+    expect(
+      lastSavedVersion([
+        save(2, 2),
+        aStep({ stepNo: 5, toolName: 'save_draft_plan', ok: false, result: { versionNo: 3 } }),
+      ]),
+    ).toBe(2);
+    // A save whose result has no usable number keeps the one before it.
+    expect(lastSavedVersion([save(2, 2), save(5, 'three')])).toBe(2);
+  });
+
+  it('is null when no save worked', () => {
+    expect(lastSavedVersion([fortSearch, save(3, 1, false)])).toBeNull();
+    expect(lastSavedVersion([])).toBeNull();
   });
 });
 

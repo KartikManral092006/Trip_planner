@@ -1,4 +1,5 @@
 import type { Run, RunStep } from '../api/agent.ts';
+import { formatMinutes } from '../lib/duration.ts';
 
 /*
  * What the assistant did, in words a member can follow ("Searching places: museums in
@@ -68,14 +69,6 @@ function clip(text: string, max = 80): string {
 }
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-
-/** "45 min", "1 h", "2 h 5 min". */
-export function formatMinutes(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (hours === 0) return `${rest} min`;
-  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
-}
 
 function formatDay(date: string | null): string | null {
   if (date === null || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
@@ -252,6 +245,16 @@ export function describeSteps(steps: RunStep[], destination: string): StepLine[]
 /** True when the run saved at least one draft plan, which the Plan tab shows. */
 export function savedADraft(steps: RunStep[]): boolean {
   return steps.some((step) => step.toolName === 'save_draft_plan' && step.ok);
+}
+
+/** The version number of the last draft the run saved, when its result says. */
+export function lastSavedVersion(steps: RunStep[]): number | null {
+  let version: number | null = null;
+  for (const step of [...steps].sort((a, b) => a.stepNo - b.stepNo)) {
+    if (step.toolName !== 'save_draft_plan' || !step.ok) continue;
+    version = numberOf(fieldsOf(step.result).versionNo) ?? version;
+  }
+  return version;
 }
 
 /** How the run stands or how it ended, in a sentence. */

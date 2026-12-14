@@ -9,6 +9,7 @@ import type { RoutingProvider } from '../providers/routing.ts';
 import type { WeatherProvider } from '../providers/weather.ts';
 import { createAuthService } from './authService.ts';
 import { createBudgetService } from './budgetService.ts';
+import { createForecastService } from './forecastService.ts';
 import { createInviteService } from './inviteService.ts';
 import { createMemberService } from './memberService.ts';
 import { createMessageService } from './messageService.ts';
@@ -50,6 +51,7 @@ export function createServices(deps: {
     budgetService: createBudgetService({ prisma }),
     placeService,
     planService,
+    forecastService: createForecastService({ prisma, weather: weatherProvider }),
     messageService: createMessageService({ prisma }),
     agentRunner: createAgentRunner({
       prisma,

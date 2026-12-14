@@ -121,9 +121,10 @@ describe('Assistant tab', () => {
       'Saving a draft planSaved as version 1: no problems found.',
     ]);
     expect(screen.getByText('Finished.')).toBeInTheDocument();
+    // Opens the version the run saved.
     expect(screen.getByRole('link', { name: 'See the draft plan' })).toHaveAttribute(
       'href',
-      '/trips/t3',
+      '/trips/t3?version=1',
     );
     expect(screen.getByRole('button', { name: "Hide the assistant's steps" })).toHaveAttribute(
       'aria-expanded',

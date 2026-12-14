@@ -1,6 +1,5 @@
 import type { PrismaClient } from '../db.ts';
 import { formatDateOnly } from '../domain/dates.ts';
-import type { LatLon } from '../domain/geo.ts';
 import { formatMoney } from '../domain/money.ts';
 import { noEvents, type EventBus } from '../events/bus.ts';
 import type { PlanStatus } from '../generated/prisma/enums.ts';
@@ -17,9 +16,9 @@ import {
   type ValidationFacts,
   type ValidatorItem,
 } from '../planning/validator.ts';
-import { ProviderError } from '../providers/errors.ts';
 import type { RoutingProvider, TravelProfile } from '../providers/routing.ts';
 import type { WeatherProvider } from '../providers/weather.ts';
+import { fetchForecasts } from './forecastService.ts';
 
 /*
  * Plans: versioned drafts, item edits and acceptance (PLAN.md sections 5, 7, 8, 11).
@@ -145,25 +144,6 @@ export function createPlanService(deps: {
    * from its first request, so the later dates are cache hits. After a failure the
    * remaining dates are marked unavailable without asking again.
    */
-  async function fetchForecasts(destination: LatLon, dates: string[]) {
-    const forecasts: Record<string, ForecastFact> = {};
-    let failed = false;
-    for (const date of dates) {
-      if (failed) {
-        forecasts[date] = { status: 'unavailable' };
-        continue;
-      }
-      try {
-        forecasts[date] = await weather.forecastFor(destination, date);
-      } catch (error) {
-        if (!(error instanceof ProviderError)) throw error;
-        failed = true;
-        forecasts[date] = { status: 'unavailable' };
-      }
-    }
-    return forecasts;
-  }
-
   /** The forecasts a stored plan's validation needs, fetched outside any transaction. */
   async function forecastsForPlan(planId: string) {
     const plan = await prisma.plan.findUniqueOrThrow({
@@ -171,7 +151,7 @@ export function createPlanService(deps: {
       select: { tripId: true, items: { select: { dayNo: true, outdoor: true } } },
     });
     const { trip } = await tripFacts(prisma, plan.tripId);
-    return fetchForecasts(trip.destination, datesNeedingForecast(plan.items, trip));
+    return fetchForecasts(weather, trip.destination, datesNeedingForecast(plan.items, trip));
   }
 
   /** Validates a stored plan against the current trip facts. */
@@ -243,6 +223,7 @@ export function createPlanService(deps: {
     );
     const legs = await computeLegs(stops, routing);
     const forecasts = await fetchForecasts(
+      weather,
       facts.trip.destination,
       datesNeedingForecast(
         stops.map((stop) => ({ dayNo: stop.dayNo, outdoor: stop.item.outdoor })),

@@ -1175,7 +1175,7 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   tab, and closes it when the person leaves the trip. Events carry IDs only (D49), so each
   one marks cached data as out of date and the page reads it again through the normal
   routes: `run.started` the conversation, `run.step` that run, `run.finished` that run and
-  the conversation, `member.joined` the members. Plan events are left to the Plan tab step.
+  the conversation, `member.joined` the members. Plan events are handled since D70.
 - **Reconnecting with backoff.** On any error the page closes the stream and opens a new
   one after a wait whose ceiling doubles from 1 s to 30 s, at a random point in the upper
   half of it, so the browsers a server restart cut off do not all come back at once. The
@@ -1229,6 +1229,66 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   to be seen at the Phase 5 checkpoint.
 
 ---
+
+### D70. The Plan tab
+
+- **A forecast route PLAN.md section 11 does not list.** Section 13 asks for weather per day
+  on the Plan tab, but no route gives it: a plan's report keeps only findings
+  (`rain_risk`, `forecast_not_available`), not the values. `GET /api/trips/:id/forecast`
+  (any member, checked like every trip route) returns every trip day as `available` (rain
+  chance, rain amount, highest temperature), `not_available_yet` (with the last date
+  forecasts reach), `past`, or `unavailable`. It reads Open-Meteo through the same weather
+  provider as the agent, whose cache keeps one answer per place for 3 hours and 16 days
+  (P3). Days are asked one at a time, so a cold cache costs one request, not one per day;
+  after a failure the remaining days are `unavailable` without asking again. The forecast
+  is the current one, while the report's findings are from when the plan was checked; the
+  Checks section says so. **Alternative not taken:** keeping the values in the plan's
+  report would show a forecast as old as the plan.
+- **The version is in the address** (`?version=3`), so it can be shared and Back returns to
+  the last one. With no version (or one that does not exist), the tab shows the accepted
+  plan, or else the newest. In that case it follows a new draft as soon as one is saved;
+  with a version in the address it stays on that version. The Assistant tab's "See the draft
+  plan" links to the version the run saved last. The version choice appears only when
+  there are two or more versions.
+- **Accepting** is for the owner (D20), on a draft or proposed version with no errors.
+  With errors, the tab says to fix them instead of offering the button. The button says
+  "Accept version N", not PLAN.md's "Accept plan", so the owner knows which one. The API
+  checks again before accepting; when that finds errors (`PLAN_HAS_ERRORS`), the tab reads
+  the stored report again and lists them. A refusal or "Accepted." stays with the version
+  it was for.
+- **Where findings show.** The Checks section lists every error and warning in the
+  validator's own words, which are written for people. In the timeline, an item a finding
+  names gets a short label ("Error: Overlaps another item"), once per kind of finding. A
+  finding about a whole day (too long, outside the trip, rain risk, no forecast yet) shows
+  with that day. Budget and cost findings show only in Checks.
+- **Cost per person** lists daily spending, the costs entered for items, the total ("at
+  least" when an item has no cost), and the lowest budget in the group ("None yet" when no
+  one has entered one), then whether the total is within it. Every cost is called an
+  estimate (PLAN.md section 13).
+- **Every day of the trip is shown**, with "Nothing planned." for an empty one; the API
+  lists only days with items. A day outside the trip, which is an error, is kept so its items
+  still show. Each travel leg says "Estimated", and one the routing service could not give
+  says "Straight-line guess" (D31). A leg under half a minute says "under 1 min" rather than
+  being rounded up (two items at one place are 0.0 km apart in the real plan).
+- **Open-Meteo's credit sits beside the weather** at the top of the timeline, when at least
+  one day has forecast values, as well as in the footer (P3).
+- **Item costs and notes** can be changed by owners and editors (D20) on any version not
+  yet replaced, with the API's rules checked in the browser first (an amount in INR; notes
+  as plain text up to 500 characters). An empty field clears the value. The answer is the
+  plan checked again, which replaces the copy shown, and the version list is read again for
+  its error counts. **Limit:** the API publishes no event for an item edit, so other members
+  see it the next time they load the plan.
+- **Live updates (D69).** `plan.created` reads the version list again, since versions
+  already read have not changed. `plan.accepted` reads the list and the versions, since
+  two of them changed status.
+- **Untrusted text.** Place names, addresses, notes and findings are shown as text (React
+  escapes them). Nothing is rendered as HTML.
+- Checked on 2026-12-14 against the real API through the proxy, using trip 01a27308's
+  version 1. It is a draft with 6 errors (`not_enough_travel_time` ×2, `day_too_long` ×2,
+  `duplicate_place` ×2) and 2 warnings (`unknown_cost`, `estimated_travel_time`); most of
+  its legs are straight-line guesses because of the openrouteservice 403 (open item). The
+  forecast route returned 3 days with values. Read again, it came from the cache (11 ms),
+  and the server log showed 1 request to Open-Meteo for 6 lookups.
 
 ## Provider rules applied
 

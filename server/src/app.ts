@@ -25,6 +25,7 @@ import { authRoutes } from './routes/auth.ts';
 import { budgetRoutes } from './routes/budgets.ts';
 import { healthRoutes } from './routes/health.ts';
 import { eventRoutes } from './routes/events.ts';
+import { forecastRoutes } from './routes/forecast.ts';
 import { inviteRoutes, tripInviteRoutes } from './routes/invites.ts';
 import { memberRoutes } from './routes/members.ts';
 import { messageRoutes } from './routes/messages.ts';
@@ -83,6 +84,7 @@ export function createApp(deps: AppDeps): Express {
     budgetService,
     placeService,
     planService,
+    forecastService,
     messageService,
     agentRunner,
     events,
@@ -144,6 +146,7 @@ export function createApp(deps: AppDeps): Express {
   api.use('/trips/:tripId/plans', requireAuth, tripPlanRoutes({ prisma, planService }));
   api.use('/plans', requireAuth, planRoutes({ prisma, planService }));
   api.use('/plan-items', requireAuth, planItemRoutes({ prisma, planService }));
+  api.use('/trips/:tripId/forecast', requireAuth, forecastRoutes({ prisma, forecastService }));
 
   api.use(
     '/trips/:tripId/agent',

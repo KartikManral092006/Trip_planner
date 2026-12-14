@@ -88,6 +88,7 @@ const TRIP_ROUTES: TripRoute[] = [
     allowed: ALL_ROLES,
   },
   { method: 'get', path: (t) => `/api/trips/${t}/plans`, allowed: ALL_ROLES },
+  { method: 'get', path: (t) => `/api/trips/${t}/forecast`, allowed: ALL_ROLES },
   {
     method: 'get',
     path: (_t, ids) => `/api/plans/${ids.planId}`,
@@ -272,7 +273,8 @@ describe.each(TRIP_ROUTES.map((route) => [label(route), route] as const))('%s', 
   }
 });
 
-it('covers every trip route in PLAN.md section 11 built so far', () => {
+// PLAN.md section 11's trip routes, plus the forecast route the Plan tab needs (D70).
+it('covers every trip route built so far', () => {
   expect(TRIP_ROUTES.map(label).sort()).toEqual(
     [
       'DELETE /trips/:tripId',
@@ -282,6 +284,7 @@ it('covers every trip route in PLAN.md section 11 built so far', () => {
       'GET /trips/:tripId',
       'GET /trips/:tripId/category-budgets',
       'GET /trips/:tripId/events',
+      'GET /trips/:tripId/forecast',
       'GET /trips/:tripId/members',
       'GET /trips/:tripId/messages',
       'GET /trips/:tripId/places/search',

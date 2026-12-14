@@ -7,6 +7,7 @@ import {
   aMember,
   apiError,
   aTrip,
+  emptyPlanTab,
   fakeApi,
   NO_CATEGORY_BUDGETS,
   signedIn,
@@ -54,6 +55,7 @@ function groupApi(
       status: 200,
       body: { budgets: NO_CATEGORY_BUDGETS },
     },
+    ...emptyPlanTab('t3'),
     ...options.extra,
   });
 }
