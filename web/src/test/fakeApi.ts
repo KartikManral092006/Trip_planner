@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { RunStep, RunWithSteps, TripMessage } from '../api/agent.ts';
 import type { Member } from '../api/group.ts';
 import type { Trip } from '../api/trips.ts';
 
@@ -145,3 +146,49 @@ export function aMember(
 }
 
 export const NO_CATEGORY_BUDGETS = { stay: null, food: null, local_transport: null, other: null };
+
+/** A run as GET /api/agent/runs/:id returns it: by default finished, with no steps. */
+export function aRun(overrides: Partial<RunWithSteps> & Pick<RunWithSteps, 'id'>): RunWithSteps {
+  return {
+    tripId: 't3',
+    trigger: 'user_request',
+    triggeredBy: ALEX.id,
+    status: 'succeeded',
+    stopReason: 'finished',
+    error: null,
+    stepsUsed: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    startedAt: '2026-12-14T10:00:00.000Z',
+    finishedAt: '2026-12-14T10:01:00.000Z',
+    steps: [],
+    ...overrides,
+  };
+}
+
+/** A recorded step, shaped as server/src/agent/runner.ts stores it: by default a tool that worked. */
+export function aRunStep(overrides: Partial<RunStep> & Pick<RunStep, 'stepNo'>): RunStep {
+  return {
+    kind: 'tool',
+    toolName: null,
+    ok: true,
+    latencyMs: 120,
+    args: null,
+    result: null,
+    reasoning: null,
+    createdAt: '2026-12-14T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+/** A message of the trip's conversation: by default Alex's request that started run-1. */
+export function aMessage(overrides: Partial<TripMessage> & Pick<TripMessage, 'id'>): TripMessage {
+  return {
+    role: 'user',
+    content: 'Three relaxed days with forts and local food.',
+    author: { id: ALEX.id, displayName: ALEX.displayName },
+    runId: 'run-1',
+    createdAt: '2026-12-14T10:00:00.000Z',
+    ...overrides,
+  };
+}

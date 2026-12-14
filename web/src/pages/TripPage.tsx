@@ -3,7 +3,9 @@ import { ApiError } from '../api/client.ts';
 import { PageError, PageLoading } from '../components/PageStatus.tsx';
 import { formatDayCount, formatTripDates, tripLengthDays } from '../lib/tripDates.ts';
 import { textLink } from '../lib/ui.ts';
+import { useTripEvents } from '../trips/liveUpdates.ts';
 import { useTrip } from '../trips/queries.ts';
+import type { TripOutletContext } from '../trips/tripContext.ts';
 
 /** The tabs of a trip. Each has its own address, so Back and shared links work. */
 const TABS = [
@@ -12,10 +14,15 @@ const TABS = [
   { to: 'assistant', label: 'Assistant', end: false },
 ] as const;
 
-/** One trip: its heading and tabs. The tab shown sets the page title. */
+/**
+ * One trip: its heading and tabs. The tab shown sets the page title. The page keeps the
+ * trip's one stream of live updates open for every tab (PLAN.md section 13).
+ */
 export function TripPage() {
   const { tripId = '' } = useParams();
   const trip = useTrip(tripId);
+  // Only once the trip loaded: the stream is for members, and a 404 means "not a member".
+  const live = useTripEvents(tripId, trip.isSuccess);
 
   if (trip.isPending) return <PageLoading label="Loading the trip…" />;
   if (trip.isError) {
@@ -61,7 +68,7 @@ export function TripPage() {
           ))}
         </ul>
       </nav>
-      <Outlet context={trip.data} />
+      <Outlet context={{ trip: trip.data, live } satisfies TripOutletContext} />
     </div>
   );
 }

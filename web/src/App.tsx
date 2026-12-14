@@ -7,6 +7,7 @@ import { NewTripPage } from './pages/NewTripPage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
 import { RegisterPage } from './pages/RegisterPage.tsx';
 import { TripPage } from './pages/TripPage.tsx';
+import { AssistantTab } from './pages/trip/AssistantTab.tsx';
 import { GroupTab } from './pages/trip/GroupTab.tsx';
 import { NotBuiltTab } from './pages/trip/NotBuiltTab.tsx';
 import { TripsPage } from './pages/TripsPage.tsx';
@@ -29,7 +30,7 @@ export function AppRoutes() {
           <Route path="trips/:tripId" element={<TripPage />}>
             <Route index element={<NotBuiltTab name="Plan" />} />
             <Route path="group" element={<GroupTab />} />
-            <Route path="assistant" element={<NotBuiltTab name="Assistant" />} />
+            <Route path="assistant" element={<AssistantTab />} />
           </Route>
         </Route>
         {/* Open to everyone: the page itself asks a signed-out visitor to sign in. */}

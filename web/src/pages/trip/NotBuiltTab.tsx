@@ -1,7 +1,7 @@
 import { useTripContext } from '../../trips/tripContext.ts';
 
-/** The Plan and Assistant tabs until their steps of Phase 5 are built. */
-export function NotBuiltTab({ name }: { name: 'Plan' | 'Assistant' }) {
+/** The Plan tab until its step of Phase 5 is built. */
+export function NotBuiltTab({ name }: { name: 'Plan' }) {
   const trip = useTripContext();
   return (
     <div>

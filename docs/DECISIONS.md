@@ -1168,6 +1168,66 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   creating an invite, the signed-out preview and accepting (already a member: 200) all
   match the web types; the API log has no line with the token.
 
+### D69. The Assistant tab and live updates
+
+- **One event stream per open trip.** The trip page opens `GET /api/trips/:id/events` once
+  the trip has loaded (a 404 means "not a member", so no stream), keeps it open for every
+  tab, and closes it when the person leaves the trip. Events carry IDs only (D49), so each
+  one marks cached data as out of date and the page reads it again through the normal
+  routes: `run.started` the conversation, `run.step` that run, `run.finished` that run and
+  the conversation, `member.joined` the members. Plan events are left to the Plan tab step.
+- **Reconnecting with backoff.** On any error the page closes the stream and opens a new
+  one after a wait whose ceiling doubles from 1 s to 30 s, at a random point in the upper
+  half of it, so the browsers a server restart cut off do not all come back at once. The
+  wait starts again from 1 s once a stream opens. The browser's own retry is not used: it
+  waits a fixed 5 s (the server's `retry`) and gives up for good on an error answer such as
+  a 401. **Limit:** EventSource does not expose the status, so the page cannot tell an
+  error answer from a dropped connection. A removed member keeps retrying at most every
+  30 s until they leave the page or the trip is read again ("Trip not found" closes it).
+  Each try counts against the API's general limit (300 requests per 15 minutes per IP);
+  with waits of 15–30 s once at the cap, one such page uses at most about 60 of them.
+- **Nothing is lost while no stream is open.** The server keeps no event history (no
+  `Last-Event-ID`), so when a stream first opens, the conversation and runs are read again
+  (covering the moment between reading the page and subscribing); after a reconnect,
+  everything about the trip is. While no stream is open, a running run is also read every
+  10 s, so the page never stays on "Working on it" after the run ended. The tab says "Live
+  updates paused. Reconnecting…" meanwhile.
+- **Which run is shown.** There is no "current run" route. Each request is a message
+  carrying its run's ID (the runner creates both in one transaction), so the newest
+  message with a run ID names the latest run. Its steps start open and follow along;
+  earlier runs are read only when someone opens them. **Limit:** a run not started by a
+  member's message (Phase 6's automatic re-plans) does not appear yet.
+- **Steps in words.** Tool steps are described from their arguments and results
+  ("Searching places: museums in Jaipur", "Checking travel time: Amber Fort to Hawa
+  Mahal", with names from the run's own searches in place of D61's short IDs). Travel
+  times say "Estimated" (PLAN.md section 13). Model replies that worked are left out, since
+  they only choose the next tool; one that failed shows as "Waiting for the language
+  model: It did not answer." A failed tool shows "Didn't work." and not its error, which is
+  written for the model. The model's reasoning is not shown; it stays in the run report
+  (`npm run agent:steps`). A shape the page does not expect is described in general words,
+  never shown raw. Category names follow the OSM tag behind each category
+  (`places.nominatim.ts`): "castle" (historic=castle) is "castles", not "forts".
+- **How a run ended** is one sentence per stop reason in the app's own words, not the
+  run's `error` text, which is written for the run report ("Reached the limit of 15 model
+  replies."). "See the draft plan" appears when a run saved a draft, even if it stopped
+  early.
+- **Roles (D20).** Owners and editors ask and stop; viewers follow along. While the latest
+  run works, a new request is refused in the browser with the API's own words; the API's
+  409 is the backstop (another member's run the page has not seen yet), after which the
+  conversation is read again.
+- **Requests** follow the API's `multilineText(1000)` rule in the browser: trimmed,
+  1–1,000 characters, line breaks and tabs allowed, no other control characters.
+- **Untrusted text.** Requests, the assistant's summaries, tool arguments and place names
+  are shown as text (React escapes them), keeping line breaks. Nothing is rendered as HTML
+  or Markdown.
+- Checked against the real API through the proxy on 2026-12-14: the stream's first line
+  (`retry: 5000`) arrives at once (the proxy does not buffer it), and a signed-out request
+  gets 401. The two recorded Phase 4 runs read as expected: searches, a draft "saved as
+  version 1" with its error count, estimated travel times between named places, and "Stopped
+  early: the language model service did not answer" for their `llm_error` ending. No run
+  was started for this check (D57's 2 runs a day), so a live run in the browser is still
+  to be seen at the Phase 5 checkpoint.
+
 ---
 
 ## Provider rules applied

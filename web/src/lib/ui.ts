@@ -16,3 +16,8 @@ export const quietButton =
 
 export const textLink =
   'font-semibold text-cobalt underline decoration-2 underline-offset-4 hover:text-cobalt-deep';
+
+/** For an action beside the main one, such as stopping the assistant. */
+export const secondaryButton =
+  'inline-flex h-10 items-center rounded-md border-2 border-cobalt bg-white px-4 font-semibold ' +
+  'text-cobalt transition-colors hover:bg-mist disabled:cursor-wait disabled:opacity-75';
