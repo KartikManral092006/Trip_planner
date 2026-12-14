@@ -5,6 +5,7 @@ import { computeTotals, fromMinorUnits, toMinorUnits } from '../planning/budget.
 import { VALIDATION_SETTINGS } from '../planning/settings.ts';
 import { dateOfDay, groupPace } from '../planning/validator.ts';
 import type { PlanService, PlanView } from '../services/planService.ts';
+import type { PlaceRefs } from './placeRefs.ts';
 import { cleanLine } from './prompt.ts';
 
 /*
@@ -21,8 +22,11 @@ export function memberLabel(index: number): string {
   return index < 26 ? `Member ${String.fromCharCode(65 + index)}` : `Member ${index + 1}`;
 }
 
-/** A plan reduced to what the agent needs to revise it. Place names are map data (untrusted). */
-function planForAgent(plan: PlanView) {
+/**
+ * A plan reduced to what the agent needs to revise it. Place names are map data (untrusted).
+ * Places appear by the run's short references, so the model can reuse them (D61).
+ */
+function planForAgent(plan: PlanView, placeRefs: PlaceRefs) {
   return {
     planId: plan.id,
     versionNo: plan.versionNo,
@@ -31,7 +35,7 @@ function planForAgent(plan: PlanView) {
       dayNo: day.dayNo,
       date: day.date,
       items: day.items.map((item) => ({
-        placeId: item.place.id,
+        placeId: placeRefs.refFor(item.place),
         name: cleanLine(item.place.name, 80),
         start: item.start,
         end: item.end,
@@ -51,6 +55,7 @@ export async function buildTripContext(
   planService: Pick<PlanService, 'getPlan'>,
   tripId: string,
   today: Date,
+  placeRefs: PlaceRefs,
 ) {
   const trip = await prisma.trip.findUniqueOrThrow({
     where: { id: tripId },
@@ -134,7 +139,7 @@ export async function buildTripContext(
             : `-${fromMinorUnits(-leftMinor)}`,
       note: 'Members enter item costs themselves; you cannot.',
     },
-    currentPlan: current ? planForAgent(await planService.getPlan(current.id)) : null,
+    currentPlan: current ? planForAgent(await planService.getPlan(current.id), placeRefs) : null,
   };
   return { context, labels };
 }

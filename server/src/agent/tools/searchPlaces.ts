@@ -10,8 +10,9 @@ export const searchPlacesTool = defineTool({
   name: 'search_places',
   description:
     'Searches the map data (OpenStreetMap) around the destination and returns at most 8 places ' +
-    'with their placeId, the only IDs a plan may use. Search by category (a kind of place) or ' +
-    'by name (one specific place), never both. distanceKm is from the destination centre.',
+    'with their placeId, a short ID made from the name: with those in the current plan, the ' +
+    'only IDs a plan may use. Search by category (a kind of place) or by name (one specific ' +
+    'place), never both. distanceKm is from the destination centre.',
   args: z
     .strictObject({
       category: z
@@ -45,7 +46,7 @@ export const searchPlacesTool = defineTool({
       ok: true,
       result: {
         places: places.map((place) => ({
-          placeId: place.id,
+          placeId: context.placeRefs.refFor(place),
           name: cleanLine(place.name, 80),
           ...(place.localName === null ? {} : { localName: cleanLine(place.localName, 80) }),
           category: place.category,

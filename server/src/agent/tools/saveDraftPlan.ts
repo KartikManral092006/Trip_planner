@@ -1,7 +1,8 @@
-import { draftPlanSchema } from '../../planning/draftPlan.ts';
+import { type DraftPlan, draftPlanSchemaWith } from '../../planning/draftPlan.ts';
 import { VALIDATION_SETTINGS } from '../../planning/settings.ts';
 import type { PlanView } from '../../services/planService.ts';
-import { defineTool } from './tool.ts';
+import { placeRefSchema, UNKNOWN_PLACE_MESSAGE } from '../placeRefs.ts';
+import { defineTool, failure } from './tool.ts';
 
 /**
  * Every leg of the saved plan: travel minutes (rounded up) and the smallest gap that passes
@@ -32,14 +33,30 @@ export const saveDraftPlanTool = defineTool({
   name: 'save_draft_plan',
   description:
     'Saves a new draft version of the whole plan and returns the validation report. List each ' +
-    "day's items in time order. An item has placeId (from search_places), start and end " +
-    '("HH:MM", local time), outdoor, travelFromPrevious ("walking" or "driving"; required for ' +
-    'every item except the first of a day) and optional short notes for the group. There is ' +
-    'no cost field: members enter costs. The report lists every leg in "travel": its travel ' +
-    'minutes and minGapMin, the smallest gap between the two items that passes.',
-  args: draftPlanSchema,
+    "day's items in time order. An item has placeId (from search_places or the current plan), " +
+    'start and end ("HH:MM", local time), outdoor, travelFromPrevious ("walking" or "driving"; ' +
+    'required for every item except the first of a day) and optional short notes for the ' +
+    'group. There is no cost field: members enter costs. The report lists every leg in ' +
+    '"travel": its travel minutes and minGapMin, the smallest gap between the two items that ' +
+    'passes.',
+  args: draftPlanSchemaWith(placeRefSchema),
   async run(context, args) {
-    const plan = await context.planService.createDraftPlan(context.tripId, args, {
+    const refs = [...new Set(args.days.flatMap((day) => day.items.map((item) => item.placeId)))];
+    const missing = refs.filter((ref) => context.placeRefs.placeIdFor(ref) === undefined);
+    if (missing.length > 0) {
+      return failure('unknown_place', UNKNOWN_PLACE_MESSAGE, { placeIds: missing });
+    }
+    // The same plan with each reference turned back into its place's UUID (D61).
+    const draft: DraftPlan = {
+      days: args.days.map((day) => ({
+        ...day,
+        items: day.items.map((item) => ({
+          ...item,
+          placeId: context.placeRefs.placeIdFor(item.placeId) ?? '',
+        })),
+      })),
+    };
+    const plan = await context.planService.createDraftPlan(context.tripId, draft, {
       createdByRunId: context.runId,
     });
     const { errors, warnings, totals } = plan.validation;

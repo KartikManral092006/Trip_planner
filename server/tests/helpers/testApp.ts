@@ -183,5 +183,11 @@ export function testPlanService(options: Omit<TestProviders, 'placeProvider'> = 
 export async function searchMuseums(agent: Client, tripId: string) {
   const res = await agent.get(`/api/trips/${tripId}/places/search?category=museum`);
   expect(res.status).toBe(200);
-  return res.body.places as { id: string; name: string; lat: number; lon: number }[];
+  return res.body.places as {
+    id: string;
+    name: string;
+    category: string;
+    lat: number;
+    lon: number;
+  }[];
 }

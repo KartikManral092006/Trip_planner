@@ -9,6 +9,7 @@ import type { WeatherProvider } from '../providers/weather.ts';
 import type { PlaceService } from '../services/placeService.ts';
 import type { PlanService } from '../services/planService.ts';
 import { buildTripContext } from './context.ts';
+import { createPlaceRefs } from './placeRefs.ts';
 import type { LlmClient } from './llm.ts';
 import { runAgentLoop, type LoopEnd, type RunTotals, type StepRecorder } from './loop.ts';
 import { cleanText, initialMessages } from './prompt.ts';
@@ -297,11 +298,14 @@ export function createAgentRunner(deps: AgentRunnerDeps) {
     let outcome: { end: LoopEnd; totals: RunTotals };
     try {
       const today = now();
+      // One list per run, shared by the first message and every tool call (D61).
+      const placeRefs = createPlaceRefs();
       const { context, labels } = await buildTripContext(
         prisma,
         deps.planService,
         run.tripId,
         today,
+        placeRefs,
       );
       outcome = await runAgentLoop(
         initialMessages(context, {
@@ -317,6 +321,7 @@ export function createAgentRunner(deps: AgentRunnerDeps) {
           planService: deps.planService,
           routing: deps.routing,
           weather: deps.weather,
+          placeRefs,
         },
         { llm: llmClient, tools, recorder: recorderFor(run.id, run.tripId), settings, signal },
       );

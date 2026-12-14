@@ -16,6 +16,7 @@ import {
   createTrip,
   disconnect,
   resetDatabase,
+  searchMuseums,
   signUp,
   testPrisma,
   type Client,
@@ -122,6 +123,52 @@ function planningScript(): ScriptStep[] {
     call('finish', { summary: 'Two museum days. Members: please add your ticket costs.' }),
   ];
 }
+
+describe('place IDs in a run (D61)', () => {
+  it('shows the current plan by short IDs that the same run’s tools accept', async () => {
+    const llm = scriptedLlm(
+      (request) => {
+        // The opening message: the trip context is the JSON on its second line.
+        const opening = request.messages[1];
+        const context = JSON.parse(opening?.content?.split('\n')[1] ?? '') as {
+          currentPlan: { days: { items: { placeId: string }[] }[] };
+        };
+        const [kept] = context.currentPlan.days[0]?.items ?? [];
+        return call('save_draft_plan', {
+          days: [
+            {
+              dayNo: 1,
+              items: [{ placeId: kept?.placeId, start: '10:00', end: '11:00', outdoor: false }],
+            },
+          ],
+        });
+      },
+      call('finish', { summary: 'Kept the museum, an hour later.' }),
+    );
+    await setup(llm);
+    if (!services) throw new Error('setup() did not build the services');
+    const [museum] = await searchMuseums(owner, tripId);
+    if (!museum) throw new Error('The recorded search found no museum');
+    await services.planService.createDraftPlan(tripId, {
+      days: [
+        {
+          dayNo: 1,
+          items: [{ placeId: museum.id, start: '09:00', end: '10:00', outdoor: false }],
+        },
+      ],
+    });
+
+    const run = await runToEnd();
+    expect(llm.requests[0]?.messages[1]?.content).not.toContain(museum.id);
+    expect(run).toMatchObject({ status: 'succeeded', stopReason: 'finished' });
+    expect(run.steps[1]).toMatchObject({ toolName: 'save_draft_plan', ok: true });
+    const saved = await testPrisma().plan.findFirstOrThrow({
+      where: { tripId, createdByRunId: run.id },
+      include: { items: true },
+    });
+    expect(saved.items.map((item) => item.placeId)).toEqual([museum.id]);
+  });
+});
 
 describe('a run from start to finish', () => {
   it('answers 202 at once, then plans, fixes the validator errors and finishes', async () => {

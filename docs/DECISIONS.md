@@ -934,8 +934,57 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
 - **Run 6, measured:** 11 model replies, 44,413 input and 10,115 output tokens, 373.5 s.
   The first save on reply 7 had 10 errors (8 gaps too short, two days at 8 h 50 min and
   8 h 58 min). 4 of its 12 items had a note naming a different place from the item's
-  place ID: the model copied the wrong one of several similar-looking IDs. Not addressed
-  yet; open for the human.
+  place ID: the model copied the wrong one of several similar-looking IDs (D61).
+
+### D61. The model names places by short IDs made from their names
+
+- **Why:** in run 6, 4 of 12 saved items had a note naming one place and a place ID
+  pointing at another. Day 2 item 2 had Alice Garg Seashell Museum (`01a27335-19ee-…`)
+  where the note said S R C Museum of Indology (`01a27335-19ef-…`); day 3 item 3 had
+  Amrapali Museum (`…-19ec-…`) for a note about Alice Garg (`…-19ee-…`); day 1 item 3 and
+  day 3 item 4 swapped two restaurants (`…-b3c9-…`, `…-b3d4-…`). One search stores its
+  places within a millisecond or two, so their UUIDv7s differ only in the few digits after
+  `01a27335-19`. The note showed what the model meant; the ID was a copying slip. The slips
+  also caused errors: the 2 h 50 min walk on day 1 went to the restaurant 8.7 km out, not
+  the one the note named.
+- **The human asked for the fix; the approach is Claude's.** It differs from the two options
+  offered after run 6 (listed under "Not chosen").
+- **How:** each run keeps a list in memory (`server/src/agent/placeRefs.ts`). A place's ID
+  for the model is its name in lowercase ASCII words joined by `-`, whole words up to 32
+  characters, accents dropped: `city-palace`, `s-r-c-museum-of-indology`. A name with no
+  Latin letters or digits uses the kind of place (泉屋博古館 becomes `museum`), then
+  `place`. A second place with the same ID gets `-2`, `-3`. A place keeps its ID for the
+  whole run. `search_places`, the current plan in the trip context, `get_travel_time` and
+  `save_draft_plan` all use these IDs, and the tools turn them back into UUIDs before any
+  service sees them. Plans and legs still store UUIDs. Recorded steps show the short IDs,
+  which a human reading the steps can follow without looking anything up.
+- **Refusals:** an ID the run never handed out, a real UUID included, is answered with
+  `unknown_place`, listing each unknown ID once, and nothing is saved. The plan service's own
+  UNKNOWN_PLACE check stays behind it.
+- **PLAN.md section 9** says `search_places` returns `place_id` and `save_draft_plan`
+  rejects any `place_id` not in `places`. Both still hold behind the tools. The model sees
+  a short ID for a stored place, and a save is stricter than before: only places shown in
+  this run.
+- **Not chosen:** repeating each item's place name in the save report (the model would have
+  to notice the mismatch, and every save costs more tokens); refusing notes that name a
+  different place (needs fuzzy matching of free text against names, and false refusals
+  cost replies); requiring the name next to each ID and comparing them (catches a slip only
+  after it is made, costs a reply, and names are written in different ways); numbered IDs
+  such as `p1`, `p2` (short, but they carry no meaning, so a slip between neighbours stays
+  easy).
+- **Limits:** two OpenStreetMap entries for one place (run 6's `amrapali-museum` and
+  `amrapali-museum-2`) can still be confused, which matters little. IDs from the kind of
+  place (`museum`, `museum-2`) carry less meaning than names. A note is still free text the
+  model writes; nothing compares it with the place.
+- **Size:** run 6's eight museum IDs would be 18.5 characters on average, against 36 for a
+  UUID. The effect on tokens and whether mix-ups stop are not measured yet: run 7's steps
+  and log will show both.
+- **Checked by breaking things:** 16 deliberate bugs each made at least one test fail:
+  separate lists for the first message and the tools; UUIDs in search results or in the
+  current plan; no unknown-ID check in either tool; travel answering UUIDs; unknown IDs not
+  listed once each; references passed to the plan service unconverted; no `-2`; no
+  whole-word cut; the 32-character boundary off by one; accents kept; no kind-of-place
+  fallback; IDs not remembered; no trimming; a long first word dropped.
 
 ---
 

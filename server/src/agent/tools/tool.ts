@@ -5,6 +5,7 @@ import type { WeatherProvider } from '../../providers/weather.ts';
 import type { PlaceService } from '../../services/placeService.ts';
 import type { PlanService } from '../../services/planService.ts';
 import type { LlmToolSpec } from '../llm.ts';
+import type { PlaceRefs } from '../placeRefs.ts';
 
 /*
  * What every agent tool is: a name, a description for the model, a Zod schema for its
@@ -25,6 +26,8 @@ export interface ToolContext {
   planService: Pick<PlanService, 'createDraftPlan' | 'getPlan'>;
   routing: RoutingProvider;
   weather: WeatherProvider;
+  /** The run's short place IDs: the model never sees or sends a place's UUID (D61). */
+  placeRefs: PlaceRefs;
 }
 
 export type JsonValue =

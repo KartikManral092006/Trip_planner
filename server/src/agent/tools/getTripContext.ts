@@ -15,6 +15,7 @@ export const getTripContextTool = defineTool({
       context.planService,
       context.tripId,
       context.today,
+      context.placeRefs,
     );
     return { ok: true, result: JSON.parse(JSON.stringify(trip)) as JsonValue };
   },

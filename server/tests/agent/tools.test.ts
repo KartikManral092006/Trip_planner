@@ -1,7 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  createPlaceRefs,
+  type PlaceRefs,
+  UNKNOWN_PLACE_MESSAGE,
+} from '../../src/agent/placeRefs.ts';
 import { AGENT_TOOLS, toolRegistry } from '../../src/agent/tools/index.ts';
 import type { AgentTool, ToolContext, ToolOutcome } from '../../src/agent/tools/tool.ts';
-import { AppError } from '../../src/http/errors.ts';
 import { ProviderError } from '../../src/providers/errors.ts';
 import { estimateOnlyRouting } from '../../src/providers/routing.ts';
 import type { Services } from '../../src/services/index.ts';
@@ -36,9 +40,15 @@ let editor: Client;
 let ownerUser: { id: string; email: string; displayName: string };
 let tripId: string;
 let runId: string;
-let places: { id: string; name: string }[];
+let places: { id: string; name: string; category: string }[];
+let refs: PlaceRefs;
+
+/** Any UUID: the model must never see one for a place (D61). */
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 
 beforeEach(async () => {
+  // A new run's list: no place has a short ID until a tool shows it.
+  refs = createPlaceRefs();
   await resetDatabase();
   const built = buildAppWithServices({ weatherProvider: weather });
   services = built.services;
@@ -61,6 +71,7 @@ const context = (): ToolContext => ({
   planService: services.planService,
   routing: estimateOnlyRouting,
   weather,
+  placeRefs: refs,
 });
 
 function tool(name: string): AgentTool {
@@ -88,6 +99,9 @@ const place = (index: number) => {
   return found;
 };
 
+/** The place's short ID in this run, as search_places hands it out. */
+const ref = (index: number) => refs.refFor(place(index));
+
 describe('the tool list', () => {
   it('is exactly the allowlist: no tool accepts plans, changes members or budgets, or deletes', () => {
     expect(registry.names).toEqual([
@@ -112,18 +126,21 @@ describe('the tool list', () => {
     },
   );
 
-  it('leaves out the long patterns Zod writes for IDs and dates, but still checks them', () => {
+  it('leaves out the long pattern Zod writes for dates, but still checks them', () => {
     const specs = JSON.stringify(AGENT_TOOLS.map((agentTool) => agentTool.spec));
-    expect(specs).toContain('"format":"uuid"');
     expect(specs).toContain('"format":"date"');
-    expect(specs).not.toContain('0000-0000-0000');
     expect(specs).not.toContain('02-29');
     // The short time pattern stays: it shows the model the format.
     expect(JSON.stringify(tool('save_draft_plan').spec.parameters)).toContain('"pattern"');
-    expect(
-      tool('get_travel_time').parse({ fromPlaceId: 'x', toPlaceId: 'y', profile: 'walking' }),
-    ).toMatchObject({ ok: false });
     expect(tool('get_forecast').parse({ date: '2026-02-30' })).toMatchObject({ ok: false });
+  });
+
+  it('takes places by short ID, never by UUID (D61)', () => {
+    const specs = JSON.stringify(AGENT_TOOLS.map((agentTool) => agentTool.spec));
+    expect(specs).not.toContain('uuid');
+    expect(
+      tool('get_travel_time').parse({ fromPlaceId: ' ', toPlaceId: 'y', profile: 'walking' }),
+    ).toMatchObject({ ok: false });
   });
 
   it('gives save_draft_plan no way to send a cost (PLAN.md section 9)', () => {
@@ -134,7 +151,7 @@ describe('the tool list', () => {
           dayNo: 1,
           items: [
             {
-              placeId: place(0).id,
+              placeId: ref(0),
               start: '09:00',
               end: '10:00',
               outdoor: false,
@@ -263,10 +280,19 @@ describe('get_trip_context', () => {
       planId: first.id,
       status: 'accepted',
       days: [
-        { dayNo: 1, items: [{ placeId: place(0).id, start: '09:00', travelFromPrevious: null }] },
+        {
+          dayNo: 1,
+          items: [{ placeId: expect.any(String), start: '09:00', travelFromPrevious: null }],
+        },
       ],
       errors: [],
     });
+    // The plan's place now has a short ID in this run's list, so a new save can keep it
+    // (D61). Read before the test calls ref(), which would add it to the list itself.
+    const shownId = (trip.currentPlan as { days: { items: { placeId: string }[] }[] }).days[0]
+      ?.items[0]?.placeId;
+    expect(refs.placeIdFor(shownId ?? '')).toBe(place(0).id);
+    expect(JSON.stringify(trip.currentPlan)).not.toContain(place(0).id);
   });
 });
 
@@ -284,7 +310,28 @@ describe('search_places', () => {
       );
       expect(entry).not.toHaveProperty('address');
     }
-    expect(found.map((entry) => entry.placeId)).toEqual(places.map((entry) => entry.id));
+    // Each short ID leads back to the stored place, in the search's order.
+    expect(found.map((entry) => refs.placeIdFor(String(entry.placeId)))).toEqual(
+      places.map((entry) => entry.id),
+    );
+  });
+
+  it('names places by short IDs made from their names, never by UUID (D61)', async () => {
+    const found = (await result('search_places', { category: 'museum' })).places as {
+      name: string;
+      placeId: string;
+    }[];
+    expect(JSON.stringify(found)).not.toMatch(UUID);
+    const idOf = (name: string) => found.find((entry) => entry.name === name)?.placeId;
+    expect(idOf('The Tale of Genji Museum')).toBe('the-tale-of-genji-museum');
+    expect(idOf('SUE SARASA MUSEUM of ART')).toBe('sue-sarasa-museum-of-art');
+    // No Latin letters in the name: the kind of place stands in.
+    expect(idOf('泉屋博古館')).toBe('museum');
+    // A second search hands out the same IDs again.
+    const again = (await result('search_places', { category: 'museum' })).places as {
+      placeId: string;
+    }[];
+    expect(again.map((entry) => entry.placeId)).toEqual(found.map((entry) => entry.placeId));
   });
 
   it.each([
@@ -301,30 +348,44 @@ describe('search_places', () => {
 describe('get_travel_time', () => {
   it('answers in minutes (rounded up) and kilometres, and says when it is an estimate', async () => {
     const leg = await result('get_travel_time', {
-      fromPlaceId: place(0).id,
-      toPlaceId: place(1).id,
+      fromPlaceId: ref(0),
+      toPlaceId: ref(1),
       profile: 'walking',
     });
-    expect(leg).toMatchObject({ profile: 'walking', estimated: true });
+    expect(leg).toMatchObject({
+      fromPlaceId: ref(0),
+      toPlaceId: ref(1),
+      profile: 'walking',
+      estimated: true,
+    });
     expect(Number.isInteger(leg.durationMin)).toBe(true);
     expect(leg.note).toMatch(/estimate/);
   });
 
-  it('refuses place IDs that are not stored places', async () => {
-    const unknown = '01a00000-0000-7000-8000-000000000000';
+  it('refuses IDs this run never handed out, a stored place’s UUID included', async () => {
     expect(
       await run('get_travel_time', {
-        fromPlaceId: place(0).id,
-        toPlaceId: unknown,
+        fromPlaceId: ref(0),
+        toPlaceId: 'nowhere-museum',
         profile: 'driving',
       }),
     ).toEqual({
       ok: false,
       error: {
         code: 'unknown_place',
-        message: 'Unknown place ID. Use IDs that search_places returned.',
-        details: { placeIds: [unknown] },
+        message: UNKNOWN_PLACE_MESSAGE,
+        details: { placeIds: ['nowhere-museum'] },
       },
+    });
+    expect(
+      await run('get_travel_time', {
+        fromPlaceId: place(0).id,
+        toPlaceId: place(1).id,
+        profile: 'driving',
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'unknown_place', details: { placeIds: [place(0).id, place(1).id] } },
     });
   });
 });
@@ -367,10 +428,10 @@ describe('save_draft_plan', () => {
         {
           dayNo: 1,
           items: [
-            { placeId: place(0).id, start: '09:00', end: '10:00', outdoor: false },
+            { placeId: ref(0), start: '09:00', end: '10:00', outdoor: false },
             // One minute later: never enough time to travel between two museums.
             {
-              placeId: place(1).id,
+              placeId: ref(1),
               start: '10:01',
               end: '11:00',
               outdoor: false,
@@ -391,6 +452,12 @@ describe('save_draft_plan', () => {
       where: { id: String(saved.planId) },
     });
     expect(stored.createdByRunId).toBe(runId);
+    // The plan stores the places' real IDs, not the short ones (D61).
+    const items = await testPrisma().planItem.findMany({
+      where: { planId: stored.id },
+      orderBy: { position: 'asc' },
+    });
+    expect(items.map((item) => item.placeId)).toEqual([place(0).id, place(1).id]);
 
     // Every leg, with the smallest gap that passes, so fixes need no lookups (D57).
     const leg = await testPrisma().planLeg.findFirstOrThrow({ where: { planId: stored.id } });
@@ -409,7 +476,7 @@ describe('save_draft_plan', () => {
 
   it('lists the legs of every day, none before the first item of a day', async () => {
     const item = (index: number, start: string, end: string, travel?: 'walking' | 'driving') => ({
-      placeId: place(index).id,
+      placeId: ref(index),
       start,
       end,
       outdoor: false,
@@ -434,26 +501,37 @@ describe('save_draft_plan', () => {
     ]);
   });
 
-  it('lets an unknown place through for the loop to report', async () => {
+  it('refuses IDs this run never handed out, a stored place’s UUID included, and saves nothing', async () => {
+    const item = (placeId: string, start: string, travel?: 'walking') => ({
+      placeId,
+      start,
+      end: `${start.slice(0, 2)}:50`,
+      outdoor: false,
+      ...(travel ? { travelFromPrevious: travel } : {}),
+    });
     const draft = {
       days: [
         {
           dayNo: 1,
           items: [
-            {
-              placeId: '01a00000-0000-7000-8000-000000000000',
-              start: '09:00',
-              end: '10:00',
-              outdoor: false,
-            },
+            item(ref(0), '09:00'),
+            item('nowhere-museum', '11:00', 'walking'),
+            item(place(1).id, '13:00', 'walking'),
+            item('nowhere-museum', '15:00', 'walking'),
           ],
         },
       ],
     };
-    await expect(run('save_draft_plan', draft)).rejects.toMatchObject({
-      constructor: AppError,
-      code: 'UNKNOWN_PLACE',
+    expect(await run('save_draft_plan', draft)).toEqual({
+      ok: false,
+      error: {
+        code: 'unknown_place',
+        message: UNKNOWN_PLACE_MESSAGE,
+        // Each unknown ID once, in the order the plan uses them.
+        details: { placeIds: ['nowhere-museum', place(1).id] },
+      },
     });
+    expect(await testPrisma().plan.count({ where: { tripId } })).toBe(0);
   });
 });
 

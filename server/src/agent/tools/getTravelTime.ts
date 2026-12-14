@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { placeRefSchema, UNKNOWN_PLACE_MESSAGE } from '../placeRefs.ts';
 import { defineTool, failure } from './tool.ts';
 
 export const getTravelTimeTool = defineTool({
@@ -7,24 +8,25 @@ export const getTravelTimeTool = defineTool({
     'Travel time and distance between two places by car or on foot. When the routing service ' +
     'is unavailable the answer is a straight-line estimate and says so.',
   args: z.strictObject({
-    fromPlaceId: z.uuid(),
-    toPlaceId: z.uuid(),
+    fromPlaceId: placeRefSchema,
+    toPlaceId: placeRefSchema,
     profile: z.enum(['driving', 'walking']),
   }),
   async run(context, args) {
+    const refs = [args.fromPlaceId, args.toPlaceId];
+    const missing = refs.filter((ref) => context.placeRefs.placeIdFor(ref) === undefined);
+    if (missing.length > 0) {
+      return failure('unknown_place', UNKNOWN_PLACE_MESSAGE, { placeIds: missing });
+    }
+    const ids = refs.map((ref) => context.placeRefs.placeIdFor(ref) ?? '');
     const places = await context.prisma.place.findMany({
-      where: { id: { in: [args.fromPlaceId, args.toPlaceId] } },
+      where: { id: { in: ids } },
       select: { id: true, lat: true, lon: true },
     });
     const byId = new Map(places.map((place) => [place.id, place]));
-    const from = byId.get(args.fromPlaceId);
-    const to = byId.get(args.toPlaceId);
-    if (!from || !to) {
-      const missing = [args.fromPlaceId, args.toPlaceId].filter((id) => !byId.has(id));
-      return failure('unknown_place', 'Unknown place ID. Use IDs that search_places returned.', {
-        placeIds: missing,
-      });
-    }
+    const [from, to] = ids.map((id) => byId.get(id));
+    // Every reference points at a place a tool read from the database in this run.
+    if (!from || !to) throw new Error('A place reference points at no stored place');
     const leg = await context.routing.travel(
       { placeId: from.id, lat: from.lat, lon: from.lon },
       { placeId: to.id, lat: to.lat, lon: to.lon },
@@ -33,8 +35,8 @@ export const getTravelTimeTool = defineTool({
     return {
       ok: true,
       result: {
-        fromPlaceId: from.id,
-        toPlaceId: to.id,
+        fromPlaceId: args.fromPlaceId,
+        toPlaceId: args.toPlaceId,
         profile: args.profile,
         // Rounded up, so a plan built on it never has too little time.
         durationMin: Math.ceil(leg.durationS / 60),
