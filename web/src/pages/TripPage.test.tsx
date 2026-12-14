@@ -16,7 +16,8 @@ describe('TripPage', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Jaipur with college friends' }),
     ).toBeInTheDocument();
-    expect(document.title).toBe('Jaipur with college friends | Tripwise');
+    // The Plan tab opens first and names itself in the title.
+    expect(document.title).toBe('Plan | Jaipur with college friends | Tripwise');
     expect(screen.getByText('15–17 Jan 2027, 3 days')).toBeInTheDocument();
     expect(screen.getByText('Joined as viewer')).toBeInTheDocument();
   });

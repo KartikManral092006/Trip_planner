@@ -2,10 +2,13 @@ import { Route, Routes } from 'react-router';
 import { PublicOnly, RequireAuth } from './auth/RequireAuth.tsx';
 import { Layout } from './components/Layout.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
+import { JoinPage } from './pages/JoinPage.tsx';
 import { NewTripPage } from './pages/NewTripPage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
 import { RegisterPage } from './pages/RegisterPage.tsx';
 import { TripPage } from './pages/TripPage.tsx';
+import { GroupTab } from './pages/trip/GroupTab.tsx';
+import { NotBuiltTab } from './pages/trip/NotBuiltTab.tsx';
 import { TripsPage } from './pages/TripsPage.tsx';
 
 /**
@@ -23,8 +26,14 @@ export function AppRoutes() {
         <Route element={<RequireAuth />}>
           <Route index element={<TripsPage />} />
           <Route path="trips/new" element={<NewTripPage />} />
-          <Route path="trips/:tripId" element={<TripPage />} />
+          <Route path="trips/:tripId" element={<TripPage />}>
+            <Route index element={<NotBuiltTab name="Plan" />} />
+            <Route path="group" element={<GroupTab />} />
+            <Route path="assistant" element={<NotBuiltTab name="Assistant" />} />
+          </Route>
         </Route>
+        {/* Open to everyone: the page itself asks a signed-out visitor to sign in. */}
+        <Route path="join/:token" element={<JoinPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

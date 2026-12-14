@@ -43,8 +43,13 @@ function bodyParserError(error: unknown): AppError | undefined {
  * The path as it may appear in logs. Invite tokens in URLs are replaced, and the query
  * string is dropped because it can carry user text (such as a place search).
  */
+/**
+ * The path to log for a request: no query string, and no invite token. Tokens appear in
+ * /api/invites/<token> and in the web app's /join/<token> page, which this server logs
+ * once it serves the built frontend (D5).
+ */
 export const redactPath = (url: string) =>
-  (url.split('?')[0] ?? '').replace(/\/invites\/[^/]+/, '/invites/:token');
+  (url.split('?')[0] ?? '').replace(/\/(invites|join)\/[^/]+/, '/$1/:token');
 
 export const notFoundHandler: RequestHandler = (_req, _res, next) => {
   next(new AppError(404, 'NOT_FOUND', 'Route not found.'));

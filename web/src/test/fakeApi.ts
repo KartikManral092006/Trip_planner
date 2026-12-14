@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { Member } from '../api/group.ts';
 import type { Trip } from '../api/trips.ts';
 
 /*
@@ -128,3 +129,19 @@ export function aTrip(overrides: Partial<Trip> & Pick<Trip, 'id'>): Trip {
     ...overrides,
   };
 }
+
+/** A member as the API returns it. */
+export function aMember(
+  overrides: Partial<Member> & Pick<Member, 'userId' | 'displayName'>,
+): Member {
+  return {
+    role: 'viewer',
+    budgetPerPerson: null,
+    interests: [],
+    pace: 'normal',
+    joinedAt: '2026-12-14T10:00:00.000Z',
+    ...overrides,
+  };
+}
+
+export const NO_CATEGORY_BUDGETS = { stay: null, food: null, local_transport: null, other: null };

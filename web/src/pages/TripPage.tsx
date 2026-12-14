@@ -1,11 +1,18 @@
-import { Link, useParams } from 'react-router';
+import { Link, NavLink, Outlet, useParams } from 'react-router';
 import { ApiError } from '../api/client.ts';
 import { PageError, PageLoading } from '../components/PageStatus.tsx';
 import { formatDayCount, formatTripDates, tripLengthDays } from '../lib/tripDates.ts';
 import { textLink } from '../lib/ui.ts';
 import { useTrip } from '../trips/queries.ts';
 
-/** One trip. For now its heading only; the plan, group and assistant tabs come next. */
+/** The tabs of a trip. Each has its own address, so Back and shared links work. */
+const TABS = [
+  { to: '', label: 'Plan', end: true },
+  { to: 'group', label: 'Group', end: false },
+  { to: 'assistant', label: 'Assistant', end: false },
+] as const;
+
+/** One trip: its heading and tabs. The tab shown sets the page title. */
 export function TripPage() {
   const { tripId = '' } = useParams();
   const trip = useTrip(tripId);
@@ -26,14 +33,35 @@ export function TripPage() {
 
   const { title, destination, startDate, endDate, myRole } = trip.data;
   return (
-    <div className="flex flex-col gap-2">
-      <title>{`${title} | Tripwise`}</title>
-      <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{title}</h1>
-      <p className="text-lg">{destination.name}</p>
-      <p className="text-muted">
-        {formatTripDates(startDate, endDate)}, {formatDayCount(tripLengthDays(startDate, endDate))}
-      </p>
-      {myRole === 'owner' ? null : <p className="text-muted">Joined as {myRole}</p>}
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-2">
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{title}</h1>
+        <p className="text-lg">{destination.name}</p>
+        <p className="text-muted">
+          {formatTripDates(startDate, endDate)},{' '}
+          {formatDayCount(tripLengthDays(startDate, endDate))}
+        </p>
+        {myRole === 'owner' ? null : <p className="text-muted">Joined as {myRole}</p>}
+      </div>
+      <nav aria-label="Trip">
+        <ul className="flex border-b border-mist">
+          {TABS.map((tab) => (
+            <li key={tab.label}>
+              <NavLink
+                to={tab.to}
+                end={tab.end}
+                className={({ isActive }) =>
+                  '-mb-px block border-b-4 px-4 py-3 font-semibold ' +
+                  (isActive ? 'border-marigold text-ink' : 'border-transparent text-cobalt')
+                }
+              >
+                {tab.label}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <Outlet context={trip.data} />
     </div>
   );
 }

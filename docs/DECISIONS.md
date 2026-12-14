@@ -1136,6 +1136,38 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
 - **Trade-off:** no Suspense-style transitions between pages. The app uses no Suspense or
   lazy routes, so nothing is lost now; revisit if it starts to.
 
+### D68. The Group tab and joining by invite link
+
+- **Tabs are addresses:** `/trips/:id` (Plan), `/trips/:id/group`, `/trips/:id/assistant`,
+  so Back, reload and shared links open the same tab. Plan and Assistant say "not built yet"
+  until their steps.
+- **Other members' budget amounts are not shown,** only whether each has entered one.
+  Friends may not want to share them, and the plan only needs the lowest. Pace and
+  interests are shown, since the group plans around them. **Limit:** the API still sends
+  every member's amount to every member (`GET /trips/:id/members`), so this hides them on
+  screen only; keeping them private for real would mean changing that answer (open item).
+- **Amounts stay decimal strings** in the browser, as in the API: typed amounts drop spaces
+  and grouping commas ("1,50,000"), must match the API's pattern, and an empty field sends
+  null (no budget). Shown with `en-IN` currency formatting, which formats the string exactly.
+- **Category budgets are shown as "Estimated daily spending per person"**, labelled as the
+  group's estimates (PLAN.md section 13), with how the validator uses them (rule 6: added
+  for every day to the planned costs, compared with the lowest budget). Only the owner
+  edits them; others see them read-only (D20).
+- **Invite links:** the owner picks viewer or editor; expiry (7 days) and uses (10) are
+  the API's defaults. The link is shown once, with a copy button, because the server keeps
+  only the token's hash (D21).
+- **Joining is always a click.** Opening `/join/:token` shows the trip, who invited you
+  and the role, and never joins by itself. Signed out, it offers sign-in or sign-up and
+  comes back to the invite (`?next=`). After joining, the trip's Group tab opens, and all
+  cached trip data is read again (a visit before joining may have cached "Trip not found").
+- **Tokens stay out of logs:** the API already logged `/invites/:token` in place of the
+  token; `redactPath` now does the same for `/join/<token>`, which the server will log
+  once it serves the built app (D5). Browsers send other sites only the origin as the
+  referrer by default, so the token does not leak through the footer links.
+- Checked against the real API through the proxy on 2026-12-14: members, daily spending,
+  creating an invite, the signed-out preview and accepting (already a member: 200) all
+  match the web types; the API log has no line with the token.
+
 ---
 
 ## Provider rules applied
@@ -1278,6 +1310,10 @@ Sources: https://console.groq.com/docs/ pages `models`, `rate-limits`, `errors`,
 ---
 
 ## Open items for the human
+
+- **Members' budget amounts (D68):** the web app shows only your own, but the API sends
+  every member's amount to every member. Decide whether `GET /trips/:id/members` should
+  stop sending other people's amounts (the validator reads them on the server anyway).
 
 - **Phase 4's real-run check (D63):** waived. The agent has not yet produced a plan without
   errors with the real model; try a real run when Groq's daily quota allows.
