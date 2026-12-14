@@ -1377,6 +1377,34 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
 - **Mutation runs now record which tests fail,** so a change counts as caught only when the
   test meant for it fails.
 
+### D74. The destination list names places in words, not map tags
+
+- **Found in the Phase 5 browser check (2026-12-14):** "Jaipur" matched three places, shown
+  as "Jaipur (place:city)", "Jaipur (boundary:administrative)" and "Jaipur
+  (boundary:administrative)". The OSM tag was the only thing telling the city from its
+  district, and it is map jargon. The web tests had not caught it because their fake answers
+  said `kind: 'city'`, a value the API never sends.
+- **Choice:** candidates carry `placeType`, Nominatim's `addresstype` ("city",
+  "state_district", "county"), and the page turns it into a word: city, district,
+  administrative area, town and so on (`placeTypeLabel` in `web/src/trips/labels.ts`). A
+  type it does not know gets no word; the full address under each place still tells them
+  apart. `kind` stays in the answer unchanged.
+- **Why `addresstype` and not the OSM tag:** it names boundaries too. In the recorded answers
+  Kyoto is `boundary:administrative` but `addresstype` "city", and the three Jaipurs are
+  "city", "state_district" and "county".
+- **An undocumented field, used with care.** Every recorded Nominatim answer has
+  `addresstype`, but the Output page of the Nominatim 5.3.3 manual
+  (https://nominatim.org/release-docs/latest/api/Output/, read 2026-12-14) does not mention
+  it; it lists the same words only as address labels. So it is optional: without it, a
+  `place` tag's own type ("place:town" gives "town") is used, and otherwise no word.
+- **`county` is shown as "administrative area":** in Indian OSM data that level is a
+  sub-district (the Purulia "Jaipur" is one), so "county" would mislead there.
+- **The words come from a `Map`,** not an object: the type is map data, and a value such as
+  "constructor" must not find an inherited property.
+- **Alternative not taken:** choosing words on the server. The words for the API's other
+  values (roles, paces, interests, budget categories) are already in `labels.ts`, so these
+  join them, and the API passes Nominatim's value as it is.
+
 ## Provider rules applied
 
 Every service's documentation was read on 2026-12-13.

@@ -15,6 +15,11 @@ export interface GeocodeCandidate {
   displayName: string;
   /** OSM category and type, e.g. "place:city". */
   kind: string;
+  /**
+   * What kind of place it is, in Nominatim's address words: "city", "town",
+   * "state_district", "county"... Null when the answer does not say (D74).
+   */
+  placeType: string | null;
   lat: number;
   lon: number;
   bbox: BoundingBox;

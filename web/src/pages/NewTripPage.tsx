@@ -9,6 +9,7 @@ import { TextField } from '../components/TextField.tsx';
 import { MAX_TRIP_DAYS } from '../lib/tripDates.ts';
 import { primaryButton, textLink } from '../lib/ui.ts';
 import { useFocusFirstError } from '../lib/useFocusFirstError.ts';
+import { placeTypeLabel } from '../trips/labels.ts';
 import { useCreateTrip } from '../trips/queries.ts';
 import { validateNewTrip, type NewTripField } from '../trips/validation.ts';
 
@@ -201,28 +202,32 @@ function DestinationChoices({
       <legend className="px-1 font-semibold">
         Several places match &ldquo;{choices.query}&rdquo;. Which one do you mean?
       </legend>
-      {choices.options.map((option, index) => (
-        <label
-          key={option.ref}
-          className="flex cursor-pointer items-start gap-3 rounded-md p-2 has-checked:bg-mist"
-        >
-          <input
-            type="radio"
-            name="destinationRef"
-            value={option.ref}
-            checked={chosenRef === option.ref}
-            onChange={() => onChoose(option.ref)}
-            aria-invalid={error && index === 0 ? true : undefined}
-            className="mt-1 size-5 shrink-0 accent-cobalt"
-          />
-          <span className="flex flex-col">
-            <span className="font-semibold">
-              {option.name} ({option.kind.replaceAll('_', ' ')})
+      {choices.options.map((option, index) => {
+        const placeType = placeTypeLabel(option.placeType);
+        return (
+          <label
+            key={option.ref}
+            className="flex cursor-pointer items-start gap-3 rounded-md p-2 has-checked:bg-mist"
+          >
+            <input
+              type="radio"
+              name="destinationRef"
+              value={option.ref}
+              checked={chosenRef === option.ref}
+              onChange={() => onChoose(option.ref)}
+              aria-invalid={error && index === 0 ? true : undefined}
+              className="mt-1 size-5 shrink-0 accent-cobalt"
+            />
+            <span className="flex flex-col">
+              <span className="font-semibold">
+                {option.name}
+                {placeType ? ` (${placeType})` : null}
+              </span>
+              <span className="text-sm text-muted">{option.displayName}</span>
             </span>
-            <span className="text-sm text-muted">{option.displayName}</span>
-          </span>
-        </label>
-      ))}
+          </label>
+        );
+      })}
       {error ? (
         <p id={errorId} className="px-2 text-sm font-semibold text-danger">
           Error: {error}

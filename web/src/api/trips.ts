@@ -36,7 +36,8 @@ export interface DestinationChoice {
   ref: string;
   name: string;
   displayName: string;
-  kind: string;
+  /** Nominatim's word for the kind of place ("city", "state_district"), or null (D74). */
+  placeType: string | null;
 }
 
 export const TRIPS_KEY = ['trips'] as const;
@@ -75,5 +76,8 @@ export function destinationChoices(error: unknown): DestinationChoice[] | null {
 function isDestinationChoice(value: unknown): value is DestinationChoice {
   if (typeof value !== 'object' || value === null) return false;
   const choice = value as Record<string, unknown>;
-  return ['ref', 'name', 'displayName', 'kind'].every((key) => typeof choice[key] === 'string');
+  return (
+    ['ref', 'name', 'displayName'].every((key) => typeof choice[key] === 'string') &&
+    (choice.placeType === null || typeof choice.placeType === 'string')
+  );
 }

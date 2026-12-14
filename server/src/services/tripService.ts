@@ -101,11 +101,12 @@ export function createTripService(deps: { prisma: PrismaClient; placeProvider: P
         'DESTINATION_AMBIGUOUS',
         'Several places match this destination. Send the chosen one as destinationRef.',
         {
-          candidates: candidates.map(({ ref, name, displayName, kind }) => ({
+          candidates: candidates.map(({ ref, name, displayName, kind, placeType }) => ({
             ref,
             name,
             displayName,
             kind,
+            placeType,
           })),
         },
       );

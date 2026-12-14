@@ -50,9 +50,18 @@ describe('POST /api/trips', () => {
 
     expect(ambiguous.status).toBe(409);
     expect(ambiguous.body.error.code).toBe('DESTINATION_AMBIGUOUS');
-    const candidates = ambiguous.body.error.details.candidates as { ref: string }[];
+    const candidates = ambiguous.body.error.details.candidates as {
+      ref: string;
+      placeType: string | null;
+    }[];
     expect(candidates).toHaveLength(3);
     expect(candidates.map((candidate) => candidate.ref)).toContain('nominatim:N315734346');
+    // The recorded answer's addresstype: the city, its district, and a West Bengal area (D74).
+    expect(candidates.map((candidate) => candidate.placeType)).toEqual([
+      'city',
+      'state_district',
+      'county',
+    ]);
     expect(await testPrisma().trip.count()).toBe(0);
 
     const chosen = await agent

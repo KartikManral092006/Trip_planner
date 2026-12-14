@@ -47,3 +47,32 @@ export const CATEGORY_LABELS: Record<BudgetCategory, string> = {
   local_transport: 'Getting around',
   other: 'Other',
 };
+
+/**
+ * Plain words for the kinds of place a destination can be, from Nominatim's address types
+ * (D74). A Map, not an object: the type comes from map data, and "constructor" must not find
+ * anything. Types not listed get no word; the full address under each place still tells
+ * them apart. `county` is not called a county: in India it is a sub-district.
+ */
+const PLACE_TYPE_LABELS = new Map<string, string>([
+  ['country', 'country'],
+  ['state', 'state'],
+  ['region', 'region'],
+  ['state_district', 'district'],
+  ['county', 'administrative area'],
+  ['municipality', 'municipality'],
+  ['city', 'city'],
+  ['town', 'town'],
+  ['village', 'village'],
+  ['hamlet', 'hamlet'],
+  ['city_district', 'part of a city'],
+  ['district', 'district'],
+  ['borough', 'borough'],
+  ['suburb', 'suburb'],
+  ['quarter', 'neighbourhood'],
+  ['neighbourhood', 'neighbourhood'],
+]);
+
+export function placeTypeLabel(placeType: string | null): string | null {
+  return placeType === null ? null : (PLACE_TYPE_LABELS.get(placeType) ?? null);
+}

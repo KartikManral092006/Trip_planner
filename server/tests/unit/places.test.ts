@@ -41,9 +41,35 @@ describe('toGeocodeCandidate', () => {
       name: 'Jaipur',
       displayName: 'Jaipur, Jaipur Tehsil, Jaipur District, Rajasthan, India',
       kind: 'place:city',
+      placeType: 'city',
       lat: 26.9154576,
       lon: 75.8189817,
       bbox: { south: 26.7554576, north: 27.0754576, west: 75.6589817, east: 75.9789817 },
+    });
+  });
+
+  describe('placeType (D74)', () => {
+    const district = {
+      ...result,
+      category: 'boundary',
+      type: 'administrative',
+      display_name: 'Jaipur, Rajasthan, India',
+    };
+
+    it("prefers Nominatim's addresstype, which also names boundaries", () => {
+      expect(toGeocodeCandidate({ ...district, addresstype: 'state_district' }).placeType).toBe(
+        'state_district',
+      );
+      expect(toGeocodeCandidate({ ...result, addresstype: 'town' }).placeType).toBe('town');
+    });
+
+    it("falls back to a place tag's own type when addresstype is missing", () => {
+      expect(toGeocodeCandidate(result).placeType).toBe('city');
+      expect(toGeocodeCandidate({ ...result, addresstype: null }).placeType).toBe('city');
+    });
+
+    it('is null when neither says what the place is', () => {
+      expect(toGeocodeCandidate(district).placeType).toBeNull();
     });
   });
 

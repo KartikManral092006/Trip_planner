@@ -109,11 +109,27 @@ describe('destinationChoices', () => {
     ref: 'nominatim:R123',
     name: 'Springfield',
     displayName: 'Springfield, Illinois, United States',
-    kind: 'city',
+    kind: 'boundary:administrative',
+    placeType: 'city',
   };
 
   it('reads the places from a 409 answer', () => {
     expect(destinationChoices(ambiguous({ candidates: [springfield] }))).toEqual([springfield]);
+  });
+
+  it('accepts a place whose kind the answer does not say (D74)', () => {
+    const unnamed = { ...springfield, placeType: null };
+    expect(destinationChoices(ambiguous({ candidates: [unnamed] }))).toEqual([unnamed]);
+  });
+
+  it('skips an entry whose placeType is neither a string nor null', () => {
+    const noPlaceType: Record<string, unknown> = { ...springfield };
+    delete noPlaceType.placeType;
+    expect(
+      destinationChoices(
+        ambiguous({ candidates: [springfield, { ...springfield, placeType: 5 }, noPlaceType] }),
+      ),
+    ).toEqual([springfield]);
   });
 
   it('skips malformed entries, and gives null when none is left', () => {

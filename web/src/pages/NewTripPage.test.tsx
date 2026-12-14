@@ -39,13 +39,15 @@ const SPRINGFIELDS = [
     ref: 'nominatim:R1',
     name: 'Springfield',
     displayName: 'Springfield, Sangamon County, Illinois, United States',
-    kind: 'city',
+    kind: 'boundary:administrative',
+    placeType: 'city',
   },
   {
     ref: 'nominatim:R2',
     name: 'Springfield',
     displayName: 'Springfield, Greene County, Missouri, United States',
-    kind: 'city',
+    kind: 'boundary:administrative',
+    placeType: 'city',
   },
 ];
 const ambiguous: Route = apiError(
@@ -159,6 +161,54 @@ describe('NewTripPage', () => {
       destination: 'Springfield',
       destinationRef: 'nominatim:R2',
     });
+  });
+
+  it("names each place's kind in plain words, never the map's own tags (D74)", async () => {
+    // The recorded Jaipur answer (server/tests/fixtures/nominatim/geocode.json), with the
+    // last one as it would come without addresstype.
+    const jaipurs = [
+      {
+        ref: 'nominatim:N315734346',
+        name: 'Jaipur',
+        displayName:
+          'Jaipur, Jaipur Municipal Corporation, Jaipur Tehsil, Jaipur, Rajasthan, 302001, India',
+        kind: 'place:city',
+        placeType: 'city',
+      },
+      {
+        ref: 'nominatim:R1950062',
+        name: 'Jaipur',
+        displayName: 'Jaipur, Rajasthan, India',
+        kind: 'boundary:administrative',
+        placeType: 'state_district',
+      },
+      {
+        ref: 'nominatim:R10370455',
+        name: 'Jaipur',
+        displayName: 'Jaipur, Purulia, West Bengal, India',
+        kind: 'boundary:administrative',
+        placeType: null,
+      },
+    ];
+    fakeApi({
+      'GET /api/auth/me': signedIn,
+      'POST /api/trips': apiError(409, 'DESTINATION_AMBIGUOUS', 'Several places match.', {
+        candidates: jaipurs,
+      }),
+    });
+    const { user } = renderApp('/trips/new');
+    await fillIn(user, { ...GOA, destination: 'Jaipur' });
+    await user.click(screen.getByRole('button', { name: 'Create trip' }));
+
+    const group = await screen.findByRole('group');
+    expect(
+      screen.getAllByRole('radio').map((option) => option.closest('label')?.textContent),
+    ).toEqual([
+      'Jaipur (city)Jaipur, Jaipur Municipal Corporation, Jaipur Tehsil, Jaipur, Rajasthan, 302001, India',
+      'Jaipur (district)Jaipur, Rajasthan, India',
+      'JaipurJaipur, Purulia, West Bengal, India',
+    ]);
+    expect(group).not.toHaveTextContent(/place:|boundary|administrative|state_district/);
   });
 
   it('drops the list of places when the destination is changed', async () => {

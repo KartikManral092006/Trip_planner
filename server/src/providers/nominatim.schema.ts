@@ -19,6 +19,10 @@ export const nominatimResultSchema = z.looseObject({
   // Only with namedetails=1: every name the object has, keyed by OSM tag ("name",
   // "name:en", "name:ja", ...). Older recordings do not have it.
   namedetails: z.record(z.string(), z.string()).nullish(),
+  // The kind of place in Nominatim's address words ("city", "state_district"). Every
+  // recorded answer has it, but the Output docs page does not list it (D74), so it is
+  // optional.
+  addresstype: z.string().nullish(),
 });
 
 export const nominatimResultsSchema = z.array(nominatimResultSchema);
@@ -47,6 +51,9 @@ export function toGeocodeCandidate(result: NominatimResult): GeocodeCandidate {
     name: result.name || fallbackName(result),
     displayName: result.display_name,
     kind: `${result.category}:${result.type}`,
+    // Without addresstype, a place tag's own type ("place:town") still says what it is;
+    // a boundary's ("administrative") does not.
+    placeType: result.addresstype ?? (result.category === 'place' ? result.type : null),
     lat: Number(result.lat),
     lon: Number(result.lon),
     bbox: { south, west, north, east },
