@@ -1710,9 +1710,9 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   own `tsconfig.json` taking the server's settings, linted as Node code and type-checked
   by the root `typecheck` script. Its tests are in `server/tests/eval/`, so they use the
   test database setup.
-- **Not yet:** the evaluation database `tripwise_eval` and the runner (step 4), the
-  metrics (step 3), and the 4-requests-a-minute limit on Nominatim for everything the
-  evaluation does (P1). The baseline: D82.
+- **Not yet:** the evaluation database `tripwise_eval` and the runner (step 4), and the
+  4-requests-a-minute limit on Nominatim for everything the evaluation does (P1). The
+  baseline: D82. The metrics: D83.
 - **Tests:** the scenario format (15) and setting up a trip (4), plus the `finish` field
   (2). Breaking the code on purpose made the matching test fail each time: preferences
   not saved, an unknown destination sent to the map, the end date one day late, a repeated
@@ -1778,6 +1778,65 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   always sending tools, and a day's first saved item keeping its travel mode. That last
   break first went unnoticed, because the plan service drops the field anyway. The tests
   now also check every draft sent against the plan's own input schema.
+
+### D83. The evaluation's metrics
+
+- **Pure functions** (`eval/metrics.ts`) over one record per scenario per system, which
+  the runner builds (step 4). No database, network or clock: the same records and seed
+  always give the same numbers.
+- **Valid-plan rate on possible scenarios only (decided by the human).** A scenario
+  without a saved plan counts as not valid. Impossible scenarios are judged only by the
+  "cannot be done" metric: they rarely allow a valid plan, so counting them would lower
+  both systems alike and blur the difference. Rejected: all scenarios.
+- **Two versions of it (decided by the human).** The headline is strict: a plan with any
+  name the map did not find is not valid. PLAN.md's wording, the validator's verdict on
+  the saved plan, is reported too. For the baseline that plan holds only the places found
+  (D82), and dropping items removes overlaps, hours and cost, so this version may flatter
+  it; the gap between the two shows by how much. For the agent the two are the same.
+- **The agent's final plan** is the last draft its run saved, however the run ended.
+- **"Cannot be done":** the share of impossible scenarios where the system said so (D81),
+  by the flag alone, even if it also saved a plan. Also reported: false alarms, how often
+  it said so on possible scenarios. Without them, always saying so would score 100%.
+- **Error breakdown:** for plans saved for possible scenarios, how many plans fail each
+  rule and how many errors each rule gives; most plans first, then most errors, then the
+  validator's order. Impossible scenarios are left out, since `over_budget` is expected
+  there.
+- **Places not found (baseline):** names not found over names written, pooled over plans.
+  The agent's is zero by construction, since it can only use places the map returned, so
+  it is not computed: a record saying otherwise is refused as a runner bug.
+- **Run health:** the share of each way a run ended, zeros included: the agent's ten stop
+  reasons (D46) and the baseline's four answer statuses (D82). An unknown ending is
+  refused.
+- **Cost and speed:** median, p95 and largest value of model calls, wall time, tokens and
+  outside requests; values not known are counted apart. Percentiles interpolate linearly,
+  as R and numpy do by default. With about 30 runs, p95 lies near the largest value.
+- **Human ratings:** the count of each score, the median, and the mean with an interval.
+  The scale is ordinal, so the counts matter more than the mean. The rated plans are not
+  paired, so the difference of means resamples each system's ratings on their own.
+- **Matching error:** the share of the human's spot-checked baseline matches that were
+  wrong (PLAN.md section 12).
+- **Intervals:** 95% percentile bootstrap, 10,000 resamples, seed 20261215, all recorded
+  in the output. Resampling is by scenario; for places not found it is by plan, since the
+  places of one plan are not independent. Differences (agent minus baseline) resample the
+  scenarios both systems ran, in pairs. Every interval starts from the same seed, so adding
+  a metric never moves another one's interval.
+- **Wilson intervals too (decided by the human).** A bootstrap interval collapses when
+  every result agrees: 5 of 5 gives [100%, 100%], which looks certain. Wilson gives about
+  [57%, 100%]. Every simple rate has both, and a flag when every result agrees. Not for
+  places not found (Wilson assumes independent places) or for differences.
+- **Partial results:** the agent's 30 runs take about two weeks (D57), so each system's
+  rates use the scenarios it has run, differences use those both ran, and every count is
+  reported.
+- **Random numbers:** mulberry32, a few lines in the module instead of a new package.
+  Good enough for resampling; never for anything secret.
+- **Tests (46),** each number worked out by hand in the comments; bootstrap intervals are
+  checked with fixed resamples, cases whose answer is certain, and bounds. Breaking the
+  code on purpose: 11 of 13 breaks were caught at first. Two survived because the
+  examples could not tell the difference: an error-breakdown tie where error count and
+  rule order agreed, and pairing the systems on the wrong scenarios, which leaves a mean
+  difference unchanged and shows only in its interval. The tests now check both, and both
+  breaks fail them. The tests also caught a rounding slip: (1 − 0.95) / 2 is not exactly
+  0.025 in floating point, so the two quantiles are written out.
 
 ## Provider rules applied
 
