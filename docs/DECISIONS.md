@@ -1535,7 +1535,7 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   - It counts toward the daily run limits like any run (D57).
   - No typed note goes with it: a member who wants something specific writes a normal
     request.
-- **Not yet:** the web page (step 5). How the agent learns of weather alerts: D79.
+- **The web page:** D80. How the agent learns of weather alerts: D79.
 
 ### D79. The forecast job, weather alerts and live alert events
 
@@ -1609,6 +1609,61 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
     is killed.
 - **Run by hand:** `npm run job:forecast` ran against the local database on 2026-12-15. No
   trip had an accepted plan, so it checked nothing and sent no request.
+
+### D80. Votes and re-planning in the web app
+
+- **Votes sit at the top of the Assistant tab**, above the conversation. The assistant
+  asks there and says in its finish message what the vote is about (D77), so the two are
+  read together. An option that names a plan links to that version on the Plan tab.
+- **Counts show while a vote is open.** The API sends them (D77), so hiding them on the
+  page would hide nothing. Who chose what is never shown; the person's own choice is
+  marked "including yours".
+- **Changing a vote:** the choices start from the person's vote, and the button reads
+  "Change my vote". If the vote closed while they were choosing (409 `PROPOSAL_CLOSED`),
+  the list is read again and shows the result.
+- **Closing takes two steps** (owner only), because it cannot be undone. The question says
+  how many members have not voted yet. Focus moves to the question, and back to the button
+  on "Keep it open". The section says a vote does not accept a plan.
+- **Results in words:** "The group chose: X.", a tie names the tied options and says
+  nothing was decided, and "Closed with no votes."
+- **The re-plan notice** sits at the top of the Plan tab while `replan.needed` is true
+  (D78). It lists the reasons from the counts, links to the accepted version, and gives
+  owners and editors "Ask the assistant to re-plan". Viewers are told who can ask. It
+  says a run uses one of the day's assistant runs (D57), and once the run starts it links
+  to the Assistant tab, where the steps show live.
+  - `REPLAN_NOT_NEEDED` means the flag cleared after the page loaded: the trip is read
+    again and the notice goes away.
+  - Other refusals (the daily limit, a run already going) show the server's message, as
+    for a typed request.
+- **Live events** refresh what they change:
+
+  | Event                             | Read again         |
+  | --------------------------------- | ------------------ |
+  | `plan.accepted`                   | plans, votes, trip |
+  | `plans.revalidated`               | plans, trip        |
+  | `proposal.created`                | votes, plans       |
+  | `vote.cast`, `proposal.closed`    | votes              |
+  | `alert.created`, `alert.resolved` | trip, plans        |
+
+  "Trip" here means the trip alone, not every query under it, since the flag lives on
+  the trip.
+
+- **The person's own saves read the flag again.** Saving one's budget or pace, or the
+  daily spending, can change the flag (D78), so the trip and the plans are read again.
+  Other members' changes arrive through `plans.revalidated`.
+- **The model's words stay text:** questions, options and details come from the model
+  (PLAN.md rule 17) and are rendered as plain text.
+- **`PageError` takes heading level 3,** for an error inside a section that has its own
+  heading.
+- **About page:** a sixth step, "Plans are checked again"; in the privacy list, that votes
+  show counts only and that Groq receives the three latest votes with counts, never who
+  voted, and a re-plan request written by the app; and a limit: rain warnings can come
+  hours late. "About every six hours" becomes true only once the workflow runs (D79,
+  Phase 8).
+- **Tests:** 9 for votes and 8 for the notice, plus checks that the Group tab's two saves
+  read the trip again. Breaking the code on purpose made the matching tests fail: the
+  trip refresh on `plans.revalidated`, the `REPLAN_NOT_NEEDED` handling, the viewer check,
+  and the Group refresh.
 
 ## Provider rules applied
 

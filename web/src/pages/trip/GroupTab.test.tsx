@@ -158,6 +158,9 @@ describe('GroupTab preferences', () => {
     expect(myRow).toHaveTextContent('Pace: Packed');
     expect(myRow).toHaveTextContent('Interests: Food, Nature, Architecture');
     expect(myRow).toHaveTextContent('Budget: ₹1,50,000');
+    // A new budget or pace can change whether the plan needs a re-plan (D78), so the trip,
+    // which carries that flag, is read again.
+    await waitFor(() => expect(api.sent('GET /api/trips/t3')).toHaveLength(2));
   });
 
   it('clears the budget when the field is emptied', async () => {
@@ -253,6 +256,7 @@ describe('GroupTab daily spending (owner)', () => {
       local_transport: null,
       other: null,
     });
+    await waitFor(() => expect(api.sent('GET /api/trips/t3')).toHaveLength(2));
 
     // Leaving the tab and coming back shows what was saved, from the cache.
     await user.click(screen.getByRole('link', { name: 'Plan' }));

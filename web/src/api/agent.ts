@@ -97,6 +97,15 @@ export async function startRun(tripId: string, message: string): Promise<Run> {
   return (await apiFetch<{ run: Run }>(path, { method: 'POST', body: { message } })).run;
 }
 
+/**
+ * Owner or editor: the Re-plan button (D78). The server writes the request from the reasons
+ * and answers 409 REPLAN_NOT_NEEDED when there are none any more.
+ */
+export async function startReplan(tripId: string): Promise<Run> {
+  const path = `${tripPath(tripId)}/agent/runs`;
+  return (await apiFetch<{ run: Run }>(path, { method: 'POST', body: { replan: true } })).run;
+}
+
 export async function getRun(runId: string): Promise<RunWithSteps> {
   return (await apiFetch<{ run: RunWithSteps }>(runPath(runId))).run;
 }

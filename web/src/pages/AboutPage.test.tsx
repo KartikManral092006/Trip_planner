@@ -50,6 +50,7 @@ describe('AboutPage', () => {
       'The assistant drafts a plan',
       'Code checks every draft',
       'The group decides',
+      'Plans are checked again',
     ]);
   });
 
@@ -76,6 +77,13 @@ describe('AboutPage', () => {
       shared.getByText(/does not receive members’ names or email addresses, trip titles/),
     ).toBeInTheDocument();
     expect(shared.getByText(/You can delete your account on the Account page/)).toBeInTheDocument();
+    // Votes are counted, never attributed (D77), and Groq sees only the counts.
+    expect(
+      shared.getByText(/Votes show how many members chose each option, never who/),
+    ).toBeInTheDocument();
+    expect(
+      shared.getByText(/latest votes with their counts but never who voted/),
+    ).toBeInTheDocument();
     expect(shared.getByRole('link', { name: 'Groq’s data page' })).toHaveAttribute(
       'href',
       'https://console.groq.com/docs/your-data',

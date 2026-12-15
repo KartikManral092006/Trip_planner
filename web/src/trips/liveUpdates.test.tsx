@@ -8,6 +8,7 @@ import {
   fakeApi,
   NO_CATEGORY_BUDGETS,
   noTrips,
+  noVotes,
   signedIn,
   tripNotFound,
   type Route,
@@ -26,6 +27,7 @@ function tripApi(extra: Record<string, Route> = {}) {
     'GET /api/trips/t3/members': { status: 200, body: { members: [ALEX_MEMBER] } },
     'GET /api/trips/t3/category-budgets': { status: 200, body: { budgets: NO_CATEGORY_BUDGETS } },
     'GET /api/trips/t3/messages': { status: 200, body: { messages: [] } },
+    ...noVotes('t3'),
     ...extra,
   });
 }
@@ -57,6 +59,7 @@ describe("a trip's live updates", () => {
     tripApi({
       'GET /api/trips/t4': { status: 200, body: { trip: aTrip({ id: 't4', title: 'Udaipur' }) } },
       'GET /api/trips/t4/messages': { status: 200, body: { messages: [] } },
+      ...noVotes('t4'),
     });
     // The history holds Udaipur's tab first; the Jaipur trip (t3) is open.
     const { user } = renderApp('/trips/t3/assistant', ['/trips/t4/assistant']);

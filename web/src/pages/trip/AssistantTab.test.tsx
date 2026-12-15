@@ -10,6 +10,7 @@ import {
   aTrip,
   deferred,
   fakeApi,
+  noVotes,
   signedIn,
   type Route,
 } from '../../test/fakeApi.ts';
@@ -64,6 +65,7 @@ function assistantApi(
       body: { trip: aTrip({ id: 't3', myRole: options.role ?? 'owner' }) },
     },
     'GET /api/trips/t3/messages': options.messages ?? messagesReply([]),
+    ...noVotes('t3'),
     ...Object.fromEntries(runs),
     ...options.extra,
   });

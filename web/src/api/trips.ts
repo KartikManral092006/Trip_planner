@@ -20,6 +20,19 @@ export interface Trip {
   status: 'draft' | 'planning' | 'finalized';
   createdAt: string;
   myRole: MemberRole;
+  /** Whether the accepted plan needs a re-plan, and why (D76, D78). */
+  replan: ReplanStatus;
+}
+
+/** ReplanStatus in server/src/services/planService.ts: worked out, never stored. */
+export interface ReplanStatus {
+  needed: boolean;
+  /** The accepted plan's version; null when no plan is accepted. */
+  acceptedVersionNo: number | null;
+  /** Errors in the accepted plan's latest check. */
+  planErrors: number;
+  /** Open weather alerts on the accepted plan's items. */
+  weatherAlerts: number;
 }
 
 export interface NewTrip {

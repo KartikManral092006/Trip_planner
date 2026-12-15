@@ -12,6 +12,7 @@ import { useAcceptPlan, useForecast, usePlan, usePlans } from '../../trips/planQ
 import { chooseVersion, PLAN_STATUS_LABELS } from '../../trips/planView.ts';
 import { useTripContext } from '../../trips/tripContext.ts';
 import { PlanDays } from './PlanDays.tsx';
+import { ReplanNotice } from './ReplanNotice.tsx';
 
 // Local time: when the person reading it would have seen the check run.
 const CHECKED_AT = new Intl.DateTimeFormat('en-IN', {
@@ -39,6 +40,7 @@ export function PlanTab() {
   return (
     <div className="flex max-w-3xl flex-col gap-10">
       <title>{`Plan | ${trip.title} | Tripwise`}</title>
+      <ReplanNotice trip={trip} />
       {plans.isPending ? (
         <PageLoading label="Loading the plan…" />
       ) : plans.isError ? (

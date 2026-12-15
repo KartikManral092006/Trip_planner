@@ -32,7 +32,12 @@ const HOW_IT_WORKS = [
   {
     key: 'accept',
     title: 'The group decides',
-    text: 'Members add cost estimates. The owner accepts a version once it has no errors. The assistant cannot accept plans, change members or budgets, or delete anything.',
+    text: 'Members add cost estimates. When the group has a real choice to make, the assistant can ask it to vote; votes are counted, never shown by name, and the owner closes the vote. A vote does not accept a plan: the owner accepts a version once it has no errors. The assistant cannot accept plans, change members or budgets, or delete anything.',
+  },
+  {
+    key: 'recheck',
+    title: 'Plans are checked again',
+    text: 'When the dates, the currency, a member’s budget or pace, the daily spending or the group changes, code checks every plan in use again. For trips starting within about 16 days, a scheduled check reads the forecast again about every six hours. If the accepted plan now has errors, or a 60% chance of rain or more during an outdoor item, the Plan tab says so and an owner or editor can ask the assistant to re-plan. Nothing re-plans on its own: each run uses one of the day’s few assistant runs.',
   },
 ];
 
@@ -63,6 +68,7 @@ const LIMITS = [
   'Map data varies by place: a place can be missing, closed, misnamed or out of date.',
   'Travel times are estimates, and straight-line guesses when the routing service is unavailable.',
   'Forecasts reach about 16 days ahead and change. Later days have no forecast yet.',
+  'A rain warning can come hours after the forecast changed: the scheduled check runs about every six hours, and can start late.',
   'The assistant can get things wrong. The checks catch only the rules listed above.',
   'The free language model service allows only a few assistant runs a day for the whole app, and a run can take several minutes.',
 ];
@@ -150,7 +156,8 @@ export function AboutPage() {
           <li>
             Other members of a trip see your display name, pace and interests, never your email. The
             plan shows the lowest budget in the group without saying whose it is; still, treat your
-            budget as visible to the group.
+            budget as visible to the group. Votes show how many members chose each option, never who
+            chose what.
           </li>
           <li>
             For each assistant run, the language model service,{' '}
@@ -158,10 +165,11 @@ export function AboutPage() {
               Groq
             </a>
             , receives the destination, the dates, the members as “Member A”, “Member B” and so on
-            with their budgets, pace and interests, the daily spending, the current plan, and the
-            request as written. It does not receive members’ names or email addresses, trip titles
-            or item notes. Don’t write anything in a request you would not want an outside service
-            to read.
+            with their budgets, pace and interests, the daily spending, the current plan, the three
+            latest votes with their counts but never who voted, and the request as written. When
+            someone asks for a re-plan, Tripwise writes the request itself, from numbers only. It
+            does not receive members’ names or email addresses, trip titles or item notes. Don’t
+            write anything in a request you would not want an outside service to read.
           </li>
           <li>
             <a href="https://console.groq.com/docs/your-data" className={textLink}>

@@ -14,8 +14,8 @@ export function PageLoading({ label }: { label: string }) {
 }
 
 /**
- * Data that could not load, with a way to try again. The title is the page's h1, or an
- * h2 when the page already has its own heading.
+ * Data that could not load, with a way to try again. The title is the page's h1, an h2
+ * when the page already has its own heading, or an h3 inside a section of a tab.
  */
 export function PageError({
   title,
@@ -26,12 +26,14 @@ export function PageError({
   title: string;
   message: string;
   onRetry: () => void;
-  level?: 1 | 2;
+  level?: 1 | 2 | 3;
 }) {
-  const Heading = level === 1 ? 'h1' : 'h2';
+  const Heading = level === 1 ? 'h1' : level === 2 ? 'h2' : 'h3';
   return (
     <div role="alert" className="flex max-w-prose flex-col items-start gap-4">
-      <Heading className="text-2xl font-bold">{title}</Heading>
+      <Heading className={level === 3 ? 'text-lg font-bold' : 'text-2xl font-bold'}>
+        {title}
+      </Heading>
       <p>{message}</p>
       <button type="button" className={primaryButton} onClick={onRetry}>
         Try again

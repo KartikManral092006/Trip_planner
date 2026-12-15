@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { messagesKey, runKey, runsKey } from '../api/agent.ts';
 import { membersKey } from '../api/group.ts';
 import { plansKey } from '../api/plans.ts';
+import { proposalsKey } from '../api/proposals.ts';
 import { tripKey } from '../api/trips.ts';
 
 /*
@@ -36,7 +37,13 @@ const EVENT_TYPES = [
   'run.finished',
   'plan.created',
   'plan.accepted',
+  'plans.revalidated',
   'member.joined',
+  'proposal.created',
+  'vote.cast',
+  'proposal.closed',
+  'alert.created',
+  'alert.resolved',
 ] as const;
 type EventType = (typeof EVENT_TYPES)[number];
 
@@ -54,6 +61,9 @@ function runIdOf(data: string): string | null {
 function applyEvent(queryClient: QueryClient, tripId: string, type: EventType, data: string) {
   const invalidate = (queryKey: readonly unknown[]) =>
     void queryClient.invalidateQueries({ queryKey });
+  // The trip alone, not everything under its key: its re-plan flag (D78).
+  const invalidateTrip = () =>
+    void queryClient.invalidateQueries({ queryKey: tripKey(tripId), exact: true });
   switch (type) {
     case 'run.started':
       // The request that started it is a new message with the run's ID.
@@ -76,11 +86,34 @@ function applyEvent(queryClient: QueryClient, tripId: string, type: EventType, d
       void queryClient.invalidateQueries({ queryKey: plansKey(tripId), exact: true });
       break;
     case 'plan.accepted':
-      // The accepted version and the one it replaced both changed status.
+      // The accepted version and the one it replaced both changed status, and so did the
+      // re-plan flag and any vote option that names them.
       invalidate(plansKey(tripId));
+      invalidate(proposalsKey(tripId));
+      invalidateTrip();
+      break;
+    case 'plans.revalidated':
+      // A trip fact changed and the plans were checked again (D78).
+      invalidate(plansKey(tripId));
+      invalidateTrip();
       break;
     case 'member.joined':
       invalidate(membersKey(tripId));
+      break;
+    case 'proposal.created':
+      // A draft put to the vote became "proposed".
+      invalidate(proposalsKey(tripId));
+      invalidate(plansKey(tripId));
+      break;
+    case 'vote.cast':
+    case 'proposal.closed':
+      invalidate(proposalsKey(tripId));
+      break;
+    case 'alert.created':
+    case 'alert.resolved':
+      // From the forecast job, which also checked the plans again with the new forecast (D79).
+      invalidateTrip();
+      invalidate(plansKey(tripId));
       break;
   }
 }

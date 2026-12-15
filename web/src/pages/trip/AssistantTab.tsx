@@ -13,6 +13,7 @@ import { useMessages, useRun, useStartRun } from '../../trips/assistantQueries.t
 import type { LiveStatus } from '../../trips/liveUpdates.ts';
 import { useLiveStatus, useTripContext } from '../../trips/tripContext.ts';
 import { RunSteps } from './RunSteps.tsx';
+import { VotesSection } from './VotesSection.tsx';
 
 // Local time: when the person reading it would have seen the message.
 const MESSAGE_TIME = new Intl.DateTimeFormat('en-IN', {
@@ -41,6 +42,8 @@ export function AssistantTab() {
   return (
     <div className="flex max-w-3xl flex-col gap-12">
       <title>{`Assistant | ${trip.title} | Tripwise`}</title>
+      {/* First: an open vote waits for every member, viewers included. */}
+      <VotesSection trip={trip} />
       <section aria-labelledby="conversation-heading" className="flex flex-col gap-6">
         <div className="flex flex-col gap-1">
           <h2 id="conversation-heading" className="text-xl font-bold">

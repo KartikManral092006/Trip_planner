@@ -15,7 +15,8 @@ import {
   type Member,
   type MyPreferences,
 } from '../api/group.ts';
-import { TRIPS_KEY } from '../api/trips.ts';
+import { plansKey } from '../api/plans.ts';
+import { tripKey, TRIPS_KEY } from '../api/trips.ts';
 
 export function useMembers(tripId: string) {
   return useQuery({ queryKey: membersKey(tripId), queryFn: () => listMembers(tripId) });
@@ -23,6 +24,16 @@ export function useMembers(tripId: string) {
 
 export function useCategoryBudgets(tripId: string) {
   return useQuery({ queryKey: budgetsKey(tripId), queryFn: () => getCategoryBudgets(tripId) });
+}
+
+/**
+ * A budget, pace or daily spending change makes the server check the plans again (D78):
+ * read them and the trip's re-plan flag, without waiting for the live event, which may be
+ * down.
+ */
+function readPlansAgain(queryClient: ReturnType<typeof useQueryClient>, tripId: string) {
+  void queryClient.invalidateQueries({ queryKey: tripKey(tripId), exact: true });
+  void queryClient.invalidateQueries({ queryKey: plansKey(tripId) });
 }
 
 /** Saves the person's own preferences and puts the answer into the members list. */
@@ -34,6 +45,7 @@ export function useUpdateMyPreferences(tripId: string) {
       queryClient.setQueryData<Member[]>(membersKey(tripId), (members) =>
         members?.map((member) => (member.userId === saved.userId ? saved : member)),
       );
+      readPlansAgain(queryClient, tripId);
     },
   });
 }
@@ -42,7 +54,10 @@ export function useReplaceCategoryBudgets(tripId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (budgets: CategoryBudgets) => replaceCategoryBudgets(tripId, budgets),
-    onSuccess: (saved) => queryClient.setQueryData(budgetsKey(tripId), saved),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(budgetsKey(tripId), saved);
+      readPlansAgain(queryClient, tripId);
+    },
   });
 }
 

@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import type { RunStep, RunWithSteps, TripMessage } from '../api/agent.ts';
 import type { Member } from '../api/group.ts';
 import type { Plan, PlanItem, PlanSummary } from '../api/plans.ts';
+import type { Proposal, ProposalOption } from '../api/proposals.ts';
 import type { Trip } from '../api/trips.ts';
 
 /*
@@ -128,9 +129,18 @@ export function aTrip(overrides: Partial<Trip> & Pick<Trip, 'id'>): Trip {
     status: 'draft',
     createdAt: '2026-12-14T10:00:00.000Z',
     myRole: 'owner',
+    replan: NO_REPLAN,
     ...overrides,
   };
 }
+
+/** A trip whose accepted plan needs nothing (D78). */
+export const NO_REPLAN: Trip['replan'] = {
+  needed: false,
+  acceptedVersionNo: null,
+  planErrors: 0,
+  weatherAlerts: 0,
+};
 
 /** A member as the API returns it. */
 export function aMember(
@@ -193,6 +203,11 @@ export function aMessage(overrides: Partial<TripMessage> & Pick<TripMessage, 'id
     ...overrides,
   };
 }
+
+/** What the Assistant tab's votes section reads for a trip with no votes. */
+export const noVotes = (tripId: string): Record<string, Reply> => ({
+  [`GET /api/trips/${tripId}/proposals`]: { status: 200, body: { proposals: [] } },
+});
 
 /** What the Plan tab reads for a trip with no plan yet: no versions and no forecast days. */
 export const emptyPlanTab = (tripId: string): Record<string, Reply> => ({
@@ -261,5 +276,33 @@ export function aPlanSummary(plan: Plan): PlanSummary {
     validatedAt: plan.validation.validatedAt,
     errorCount: plan.validation.errors.length,
     warningCount: plan.validation.warnings.length,
+  };
+}
+
+/** A vote option: by default no details, no plan and no votes. */
+export function anOption(
+  overrides: Partial<ProposalOption> & Pick<ProposalOption, 'id' | 'position' | 'label'>,
+): ProposalOption {
+  return { details: null, plan: null, votes: 0, ...overrides };
+}
+
+/** A vote as GET /api/trips/:id/proposals lists it: by default open, with two options. */
+export function aProposal(overrides: Partial<Proposal> & Pick<Proposal, 'id'>): Proposal {
+  return {
+    tripId: 't3',
+    question: 'Which day should the forts be?',
+    status: 'open',
+    createdAt: '2026-12-14T10:01:00.000Z',
+    closedAt: null,
+    createdByRunId: 'run-1',
+    memberCount: 3,
+    votesCast: 0,
+    myVote: null,
+    options: [
+      anOption({ id: 'o1', position: 1, label: 'Forts on day 1' }),
+      anOption({ id: 'o2', position: 2, label: 'Forts on day 2' }),
+    ],
+    outcome: null,
+    ...overrides,
   };
 }
