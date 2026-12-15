@@ -405,15 +405,20 @@ export function createGroqLlm(deps: {
           {
             model,
             messages: request.messages.map(toGroqMessage),
-            tools: request.tools.map((tool) => ({
-              type: 'function' as const,
-              function: {
-                name: tool.name,
-                description: tool.description,
-                parameters: tool.parameters,
-              },
-            })),
-            tool_choice: 'auto',
+            // With no tools, both are left out: tool_choice then defaults to "none" (P4).
+            ...(request.tools.length === 0
+              ? {}
+              : {
+                  tools: request.tools.map((tool) => ({
+                    type: 'function' as const,
+                    function: {
+                      name: tool.name,
+                      description: tool.description,
+                      parameters: tool.parameters,
+                    },
+                  })),
+                  tool_choice: 'auto' as const,
+                }),
             max_completion_tokens: maxOutputTokens,
             temperature: GROQ_DEFAULTS.temperature,
             ...reasoningParams,

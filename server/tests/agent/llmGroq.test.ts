@@ -186,6 +186,16 @@ describe('a successful reply', () => {
     });
   });
 
+  // The evaluation's baseline asks with no tools (D82). Groq's reference: tool_choice
+  // defaults to "none" when no tools are present (read 2026-12-15).
+  it('leaves out tools and tool_choice when there are none', async () => {
+    const { llm, body } = setup([jsonResponse(toolCallReply)]);
+    await llm.complete({ ...REQUEST, tools: [] });
+    expect(body(0)).not.toHaveProperty('tools');
+    expect(body(0)).not.toHaveProperty('tool_choice');
+    expect(body(0)).toMatchObject({ max_completion_tokens: 4096, temperature: 0.5 });
+  });
+
   it('sends the gpt-oss reasoning settings only to gpt-oss models', async () => {
     const { llm, body } = setup([jsonResponse(toolCallReply)], { model: 'qwen/qwen3.8-27b' });
     await llm.complete(REQUEST);

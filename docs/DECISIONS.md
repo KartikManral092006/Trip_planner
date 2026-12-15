@@ -1711,12 +1711,73 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   by the root `typecheck` script. Its tests are in `server/tests/eval/`, so they use the
   test database setup.
 - **Not yet:** the evaluation database `tripwise_eval` and the runner (step 4), the
-  baseline (step 2), the metrics (step 3), and the 4-requests-a-minute limit on Nominatim
-  for everything the evaluation does (P1).
+  metrics (step 3), and the 4-requests-a-minute limit on Nominatim for everything the
+  evaluation does (P1). The baseline: D82.
 - **Tests:** the scenario format (15) and setting up a trip (4), plus the `finish` field
   (2). Breaking the code on purpose made the matching test fail each time: preferences
   not saved, an unknown destination sent to the map, the end date one day late, a repeated
   id accepted, and `cannotBeDone` optional.
+
+### D82. The evaluation's baseline
+
+- **What it is (PLAN.md section 12):** the same model, asked once with no tools for the
+  whole plan as JSON: place names, times, outdoor or not, the travel mode, a message to the
+  group and `cannotBeDone` (D81). Only the way of planning differs from the agent. The rest
+  is shared:
+  - the trip context, built by the same code with the same place references;
+  - the request message, with the member's words inside `<member_message>` tags;
+  - the plan rules, now one constant (`PLAN_RULES` in `server/src/agent/prompt.ts`) that
+    both prompts include. The agent's system prompt and first messages did not change:
+    their SHA-256 hashes are the same before and after the move;
+  - the client, model and settings, with the agent's output limit per call (4,096 tokens),
+    which also fits the per-minute limit (D59).
+- **No tools are sent.** The Groq client now leaves out `tools` and `tool_choice` when there
+  are none. Groq's API reference (read 2026-12-15) says "`none` is the default when no tools
+  are present". It does not say what happens when `tool_choice` comes without tools, so it
+  is not sent. The agent's requests are unchanged.
+- **JSON is asked for in the prompt; Groq's structured outputs are not used.** Groq lists
+  strict JSON-schema output for `gpt-oss-120b`, but "Streaming and tool use are not
+  currently supported with Structured Outputs", and it was not tried with this model. A
+  forced format would also help the baseline in a way the agent is not helped. A reply that
+  cannot be used counts against the baseline, as a broken tool call costs the agent an
+  attempt.
+- **The answer is read leniently, then checked strictly.** Words or a code fence around the
+  JSON are ignored, and so are extra fields. What a plan needs is checked by the agent's own
+  rules: clock times, at most 30 days and 12 items a day, each day once, and a travel mode
+  on every item after a day's first.
+- **Four outcomes of asking:** answered; unusable (no JSON, broken JSON, a missing or wrong
+  field, or no items without `cannotBeDone`); cut off (the output limit was reached); and
+  model failed (the client's error, such as a rate limit). Only an answered plan is scored.
+  The runner (step 4) decides what to retry.
+- **Scoring the agent's way.** Each different name (cleaned and cut to 100 characters as
+  `search_places` requires, compared without case) is looked up once with the agent's own
+  place search, inside the trip's search area, and the first result is taken (PLAN.md
+  section 12). The model's name and the matched name and address are kept for the human's
+  spot-check (step 4 makes the sheet). Found items are saved as a draft through the plan
+  service, so the validator that checks the agent's plans writes the report the metrics
+  read.
+- **Names not found are left out of the saved plan and counted,** so the metrics can show
+  how often the baseline names a place the map cannot find. When a day's first item is left
+  out, the next found item starts the day and loses its travel mode. When no name is found,
+  nothing is saved (`no_place_found`). `cannotBeDone` with no items gives `no_plan`. A plan
+  with items and `cannotBeDone` true is saved and keeps the flag; the metrics (step 3)
+  decide how to count it.
+- **Asking and scoring are separate,** so the runner can keep a paid-for answer when the
+  map fails and score it again later without asking the model again. A map failure throws;
+  it is never counted as "not found".
+- **Size (estimate, not measured):** the baseline's system prompt is 2,315 characters,
+  against the agent's 3,525 plus 5,047 of tool specs, and it is one call per scenario. Its
+  token use will be measured in the runs.
+- **Map requests:** at most one Nominatim search per different name that is not already
+  cached. The 4-requests-a-minute limit for the evaluation (P1) belongs to the runner (step
+  4). Request slots are kept per database, so the evaluation database does not see the
+  development app's searches: step 4 must stop the two from running at the same time.
+- **Tests:** the baseline (18) and the Groq client without tools (1). Breaking the code on
+  purpose made a test fail each time: no lookup reuse, a tool offered, no unwrapping of a
+  code fence, a missing travel mode accepted, a cut-off reply not marked, the Groq client
+  always sending tools, and a day's first saved item keeping its travel mode. That last
+  break first went unnoticed, because the plan service drops the field anyway. The tests
+  now also check every draft sent against the plan's own input schema.
 
 ## Provider rules applied
 
@@ -1839,7 +1900,12 @@ Sources: https://console.groq.com/docs/ pages `models`, `rate-limits`, `errors`,
   supported for it. The reasoning page says the default output limit for reasoning models is
   1,024 tokens.
 - **Tool use:** the OpenAI-compatible format, at most 128 tools. Tool results use role
-  `tool` with `tool_call_id`. gpt-oss does not make parallel tool calls.
+  `tool` with `tool_call_id`. gpt-oss does not make parallel tool calls. **Read again on
+  2026-12-15** (API reference): `tools` and `tool_choice` are optional, and "`none` is the
+  default when no tools are present"; so a request without tools sends neither (D82).
+  Structured outputs (`json_schema`, strict) are listed for `gpt-oss-120b`, but "Streaming
+  and tool use are not currently supported with Structured Outputs". `max_tokens` is
+  deprecated in favour of `max_completion_tokens`, which the client already sends.
 - **Errors:** `{"error": {"message", "type", "code"?}}`. Statuses include 400, 401, 403,
   404, 413, 422, 424, 429, 498 (flex capacity exceeded), 499, 500, 502 and 503.
   `tool_use_failed` and `failed_generation` are not on the errors page; they appear in the
