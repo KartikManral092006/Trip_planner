@@ -4,6 +4,7 @@ import {
   type PlaceRefs,
   UNKNOWN_PLACE_MESSAGE,
 } from '../../src/agent/placeRefs.ts';
+import { SYSTEM_PROMPT } from '../../src/agent/prompt.ts';
 import { AGENT_TOOLS, toolRegistry } from '../../src/agent/tools/index.ts';
 import type { AgentTool, ToolContext, ToolOutcome } from '../../src/agent/tools/tool.ts';
 import { ProviderError } from '../../src/providers/errors.ts';
@@ -708,7 +709,9 @@ describe('propose_options', () => {
 
 describe('finish', () => {
   it('ends the run with the summary', async () => {
-    expect(await run('finish', { summary: 'Day 1: museums.\nDay 2: free.' })).toEqual({
+    expect(
+      await run('finish', { summary: 'Day 1: museums.\nDay 2: free.', cannotBeDone: false }),
+    ).toEqual({
       ok: true,
       result: { ended: true },
       finishSummary: 'Day 1: museums.\nDay 2: free.',
@@ -720,6 +723,29 @@ describe('finish', () => {
     ['control characters', 'a\u0007b'],
     ['a long one', 'x'.repeat(1501)],
   ])('refuses %s', (_case, summary) => {
-    expect(tool('finish').parse({ summary }).ok).toBe(false);
+    expect(tool('finish').parse({ summary, cannotBeDone: false }).ok).toBe(false);
+  });
+
+  // The evaluation counts impossible requests from this field, so it may not be left out (D81).
+  it('needs cannotBeDone, as true or false', () => {
+    const missing = tool('finish').parse({ summary: 'Done.' });
+    expect(missing).toMatchObject({ ok: false, issues: [{ path: 'cannotBeDone' }] });
+    expect(tool('finish').parse({ summary: 'Done.', cannotBeDone: 'no' }).ok).toBe(false);
+    expect(tool('finish').parse({ summary: 'Over budget.', cannotBeDone: true })).toEqual({
+      ok: true,
+      args: { summary: 'Over budget.', cannotBeDone: true },
+    });
+  });
+
+  it('tells the model when to set it', () => {
+    const { spec } = tool('finish');
+    expect(spec.description).toContain(
+      'Set cannotBeDone to true only when the request cannot be met',
+    );
+    expect(spec.parameters).toMatchObject({
+      properties: { cannotBeDone: { type: 'boolean' } },
+      required: expect.arrayContaining(['summary', 'cannotBeDone']) as unknown,
+    });
+    expect(SYSTEM_PROMPT).toContain('call finish with cannotBeDone true');
   });
 });

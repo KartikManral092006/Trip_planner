@@ -30,7 +30,7 @@ export default defineConfig(
   },
 
   {
-    files: ['server/**/*.ts'],
+    files: ['server/**/*.ts', 'eval/**/*.ts'],
     languageOptions: { globals: globals.node },
   },
 

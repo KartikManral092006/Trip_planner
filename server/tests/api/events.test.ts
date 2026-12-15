@@ -49,7 +49,7 @@ beforeEach(async () => {
   ({ app, services } = buildAppWithServices({
     llm: scriptedLlm(
       call('search_places', { category: 'museum' }),
-      call('finish', { summary: 'Done.' }),
+      call('finish', { summary: 'Done.', cannotBeDone: false }),
     ),
     heartbeatMs: HEARTBEAT_MS,
   }));

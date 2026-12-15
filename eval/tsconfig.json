@@ -1,0 +1,6 @@
+{
+  // The evaluation runs on Node like the server and imports the server's code, so it uses
+  // the server's compiler settings (PLAN.md section 12).
+  "extends": "../server/tsconfig.json",
+  "include": ["**/*.ts"]
+}

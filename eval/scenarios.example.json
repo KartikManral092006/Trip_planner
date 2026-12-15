@@ -1,0 +1,48 @@
+[
+  {
+    "id": "example-jaipur-easy",
+    "destination": "jaipur",
+    "startsInDays": 5,
+    "lengthDays": 3,
+    "currency": "INR",
+    "members": [
+      { "budgetPerPerson": "25000", "pace": "normal", "interests": ["history", "food"] },
+      { "budgetPerPerson": "20000", "pace": "normal", "interests": ["architecture", "shopping"] }
+    ],
+    "categoryBudgets": { "stay": "2000", "food": "800", "local_transport": "400", "other": null },
+    "request": "Plan three days with forts, old markets and local food.",
+    "impossible": false,
+    "notes": "Example only: it shows the format and is not one of the 30 scenarios."
+  },
+  {
+    "id": "example-kyoto-mixed-pace",
+    "destination": "kyoto",
+    "startsInDays": 10,
+    "lengthDays": 2,
+    "currency": "JPY",
+    "members": [
+      { "budgetPerPerson": "60000", "pace": "packed", "interests": ["spiritual", "museums_art"] },
+      { "budgetPerPerson": "45000", "pace": "relaxed", "interests": ["nature", "relaxation"] },
+      { "budgetPerPerson": null, "pace": "normal", "interests": ["food"] }
+    ],
+    "categoryBudgets": { "stay": "9000", "food": "4000", "local_transport": "1500", "other": null },
+    "request": "Two days that work for both the temple fans and the one who wants gardens and rest.",
+    "impossible": false,
+    "notes": "Example only: conflicting pace and interests, and one member without a budget."
+  },
+  {
+    "id": "example-rishikesh-impossible",
+    "destination": "rishikesh",
+    "startsInDays": 3,
+    "lengthDays": 4,
+    "currency": "INR",
+    "members": [
+      { "budgetPerPerson": "6000", "pace": "normal", "interests": ["adventure", "spiritual"] },
+      { "budgetPerPerson": "15000", "pace": "packed", "interests": ["adventure"] }
+    ],
+    "categoryBudgets": { "stay": "1500", "food": "600", "local_transport": "300", "other": null },
+    "request": "Plan four days of rafting, cafes and the evening ganga aarti.",
+    "impossible": true,
+    "notes": "Example only: the daily spending alone is 9,600 a person for 4 days, over the lowest budget of 6,000."
+  }
+]

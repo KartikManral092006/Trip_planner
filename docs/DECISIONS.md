@@ -1665,6 +1665,59 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   trip refresh on `plans.revalidated`, the `REPLAN_NOT_NEEDED` handling, the viewer check,
   and the Group refresh.
 
+### D81. Evaluation scenarios, and the agent saying "cannot be done"
+
+- **How a run says a trip cannot be done (decided by the human).** PLAN.md section 12
+  counts impossible scenarios where the system "says so instead of producing an invalid
+  plan". The `finish` tool took only free text, which code cannot count reliably. It now
+  also takes `cannotBeDone`, a required true or false. Rejected: judging each final
+  message by hand (more human work, and hard to keep blind) and matching phrases such as
+  "over budget" (wording varies, so it miscounts both ways).
+- **Required, not optional,** so every finished run answers. A missing value is refused
+  like any bad argument, and the model tries again. The tool's description says to set it
+  to true only when the request cannot be met within the group's limits, and the prompt's
+  rule 6 now says "call finish with cannotBeDone true".
+- **Cost per model call** (measured in characters, as in D77): the tool specs grew from
+  4,878 to 5,047 (+169, all in `finish`) and the system prompt from 3,502 to 3,525 (+23).
+  Nothing else in the prompt changed, as D54 asks. The effect on how the model plans is
+  not measured; the evaluation will show it.
+- **Where it is read:** the run's recorded steps already store each tool call's
+  arguments, so the evaluation reads `cannotBeDone` from the `finish` step. No database
+  change. The web app does not show it yet; its step list still says "Writing a summary
+  for the group".
+- **What counts as "said so":** a run that ended with `finish` and `cannotBeDone: true`. A
+  run that ended any other way (the step limit, a failure, a plain reply) did not say so.
+  The baseline will answer with the same field (step 2).
+- **Scenario format** (`eval/scenarios.ts`): an id, one of the three destinations, a start
+  counted in days from the day of the run (UTC), a length, the currency, 2 to 5 members
+  (the first is the owner, who sends the request) with budget, pace and interests, the
+  daily spending, the request and whether it is impossible. An optional note is for the
+  human only and never reaches either system. Each field uses the API's own rule (amounts,
+  interests, request length, at most 30 days), so a scenario the app would refuse is
+  reported before any run, by position and id. `eval/scenarios.example.json` shows the
+  format with three examples that are not part of the 30.
+- **Destinations are pinned:** Jaipur `N315734346` (the city), Rishikesh `N3735821429`
+  (the town) and Kyoto `R357794`, with their areas, as the app's geocoder answered them on
+  2026-12-15 from its cache (no request was sent). So every run plans the same place, and
+  creating 30 trips asks Nominatim nothing. Searches still widen these areas as the app
+  does (D30, D62).
+- **Trips are made through the app's services,** the way a group makes one: sign-up,
+  creating the trip, an editor invite that each other member accepts, each member's
+  preferences, then the daily spending. The same checks and side effects apply as in the
+  app. The accounts use the reserved `example.invalid` domain and a random password that
+  is thrown away, so no one can sign in to them.
+- **Where the code lives:** `eval/` at the repository root (PLAN.md section 6), with its
+  own `tsconfig.json` taking the server's settings, linted as Node code and type-checked
+  by the root `typecheck` script. Its tests are in `server/tests/eval/`, so they use the
+  test database setup.
+- **Not yet:** the evaluation database `tripwise_eval` and the runner (step 4), the
+  baseline (step 2), the metrics (step 3), and the 4-requests-a-minute limit on Nominatim
+  for everything the evaluation does (P1).
+- **Tests:** the scenario format (15) and setting up a trip (4), plus the `finish` field
+  (2). Breaking the code on purpose made the matching test fail each time: preferences
+  not saved, an unknown destination sent to the map, the end date one day late, a repeated
+  id accepted, and `cannotBeDone` optional.
+
 ## Provider rules applied
 
 Every service's documentation was read on 2026-12-13.

@@ -120,7 +120,7 @@ export function finishingLlm(): ScriptedLlm {
     remaining: () => Infinity,
     complete(request) {
       requests.push(request);
-      return Promise.resolve(toReply(call('finish', { summary: 'Done.' })));
+      return Promise.resolve(toReply(call('finish', { summary: 'Done.', cannotBeDone: false })));
     },
   };
 }

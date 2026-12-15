@@ -108,7 +108,7 @@ describe('happy path', () => {
     const { llm, steps, run } = setup([
       call('search_places', { category: 'museum' }),
       call('save_draft_plan', { items: ['p-museum'] }),
-      call('finish', { summary: 'Day 1: the museum.' }),
+      call('finish', { summary: 'Day 1: the museum.', cannotBeDone: false }),
     ]);
 
     const { end, totals } = await run();
@@ -137,7 +137,7 @@ describe('happy path', () => {
     const { llm, run } = setup([
       call('search_places', { category: 'museum' }),
       call('search_places', { category: 'park' }),
-      call('finish', { summary: 'Done.' }),
+      call('finish', { summary: 'Done.', cannotBeDone: false }),
     ]);
     await run();
 
@@ -166,7 +166,7 @@ describe('tool calls the model gets wrong', () => {
   it('answers an unknown tool name with the list of real tools, and goes on', async () => {
     const { llm, steps, run } = setup([
       call('book_hotel', { city: 'Kyoto' }),
-      call('finish', { summary: 'Done.' }),
+      call('finish', { summary: 'Done.', cannotBeDone: false }),
     ]);
     const { end } = await run();
 
@@ -184,7 +184,7 @@ describe('tool calls the model gets wrong', () => {
   it('answers arguments that are not JSON, keeping the raw text in the record', async () => {
     const { llm, steps, run } = setup([
       { calls: [{ name: 'search_places', args: '{"category": "museum"' }] },
-      call('finish', { summary: 'Done.' }),
+      call('finish', { summary: 'Done.', cannotBeDone: false }),
     ]);
     await run();
 
@@ -198,7 +198,7 @@ describe('tool calls the model gets wrong', () => {
     const { llm, steps, run } = setup([
       call('search_places', { category: 'castle', extra: 1 }),
       call('search_places', { category: 'museum' }),
-      call('finish', { summary: 'Done.' }),
+      call('finish', { summary: 'Done.', cannotBeDone: false }),
     ]);
     await run();
 
@@ -218,7 +218,7 @@ describe('tool calls the model gets wrong', () => {
       new LlmError('malformed_tool_call', 'The model wrote a tool call that could not be read.', {
         status: 400,
       }),
-      call('finish', { summary: 'Done.' }),
+      call('finish', { summary: 'Done.', cannotBeDone: false }),
     ]);
     const { end, totals } = await run();
 
@@ -234,7 +234,7 @@ describe('tool calls the model gets wrong', () => {
   it('asks again briefly when a reply was cut off before any tool call', async () => {
     const { llm, run } = setup([
       { content: 'Let me think about', finishReason: 'length' },
-      call('finish', { summary: 'Done.' }),
+      call('finish', { summary: 'Done.', cannotBeDone: false }),
     ]);
     expect((await run()).end.reason).toBe('finished');
     expect(llm.requests[1]?.messages.at(-1)).toEqual({ role: 'user', content: CUT_OFF_NOTE });
@@ -250,7 +250,7 @@ describe('tool calls the model gets wrong', () => {
             { name: 'search_places', args: { category: 'museum' } },
           ],
         },
-        call('finish', { summary: 'Done.' }),
+        call('finish', { summary: 'Done.', cannotBeDone: false }),
       ],
       { settings: { maxToolCallsPerReply: 2 } },
     );
@@ -268,7 +268,7 @@ describe('tool calls the model gets wrong', () => {
         call('search_places', { category: 'park' }),
         call('save_draft_plan', { items: ['p-museum'] }),
         call('save_draft_plan', { items: ['p-park'] }),
-        call('finish', { summary: 'Done.' }),
+        call('finish', { summary: 'Done.', cannotBeDone: false }),
       ],
       { settings: { maxSteps: 5 } },
     );
@@ -294,7 +294,7 @@ describe('tool calls the model gets wrong', () => {
         call('get_forecast'),
         call('save_draft_plan', { items: ['p-museum'] }),
         call('get_forecast'),
-        call('finish', { summary: 'Done.' }),
+        call('finish', { summary: 'Done.', cannotBeDone: false }),
       ],
       { tools: [customTool('get_forecast', forecast), fakeSaveTool([]), finishTool] },
     );
@@ -310,7 +310,11 @@ describe('tool calls the model gets wrong', () => {
   it('keeps the lock when the save itself failed', async () => {
     const forecast = vi.fn(() => Promise.resolve<ToolOutcome>({ ok: true, result: {} }));
     const { steps, run } = setup(
-      [call('save_draft_plan', 'not json'), call('get_forecast'), call('finish', { summary: 'x' })],
+      [
+        call('save_draft_plan', 'not json'),
+        call('get_forecast'),
+        call('finish', { summary: 'x', cannotBeDone: false }),
+      ],
       { tools: [customTool('get_forecast', forecast), fakeSaveTool([]), finishTool] },
     );
     await run();
@@ -325,7 +329,7 @@ describe('tool calls the model gets wrong', () => {
         call('search_places', { category: 'park' }),
         call('search_places', { category: 'museum' }),
         call('save_draft_plan', { items: ['p-museum'] }),
-        call('finish', { summary: 'Done.' }),
+        call('finish', { summary: 'Done.', cannotBeDone: false }),
       ],
       { settings: { maxSteps: 5 } },
     );
@@ -361,7 +365,7 @@ describe('tool calls the model gets wrong', () => {
         call('search_places', { category: 'castle' }),
         call('search_places', { category: 'park' }),
         call('search_places', { category: 'zoo' }),
-        call('finish', { summary: 'Done.' }),
+        call('finish', { summary: 'Done.', cannotBeDone: false }),
       ],
       { tools: [limited, finishTool], settings: { maxCallsPerRun: { search_places: 2 } } },
     );
@@ -388,7 +392,7 @@ describe('tool calls the model gets wrong', () => {
     const { steps, run } = setup([
       {
         calls: [
-          { name: 'finish', args: { summary: 'Done.' } },
+          { name: 'finish', args: { summary: 'Done.', cannotBeDone: false } },
           { name: 'search_places', args: { category: 'park' } },
         ],
       },
@@ -418,7 +422,7 @@ describe('validator errors followed by a revised plan', () => {
           expect(report.errors[0]?.rule).toBe('not_enough_travel_time');
           return call('save_draft_plan', { items: ['a', 'c'] });
         },
-        call('finish', { summary: 'Fixed the travel time on day 1.' }),
+        call('finish', { summary: 'Fixed the travel time on day 1.', cannotBeDone: false }),
       ],
       {
         tools: [
@@ -530,7 +534,9 @@ describe('stopping', () => {
   it('reports a server shutdown as such, not as a member stopping it', async () => {
     const controller = new AbortController();
     controller.abort('server_shutdown');
-    const { llm, run } = setup([call('finish', { summary: 'x' })], { signal: controller.signal });
+    const { llm, run } = setup([call('finish', { summary: 'x', cannotBeDone: false })], {
+      signal: controller.signal,
+    });
 
     expect((await run()).end).toEqual({ reason: 'server_shutdown' });
     expect(llm.requests).toHaveLength(0);
@@ -540,7 +546,10 @@ describe('stopping', () => {
 describe('failures', () => {
   it('tells the model when a data service fails, and the run goes on', async () => {
     const { llm, steps, run } = setup(
-      [call('search_places'), call('finish', { summary: 'Planned without new places.' })],
+      [
+        call('search_places'),
+        call('finish', { summary: 'Planned without new places.', cannotBeDone: false }),
+      ],
       {
         tools: [
           customTool('search_places', () =>
@@ -562,18 +571,26 @@ describe('failures', () => {
   });
 
   it('passes our own refusals (such as an unknown place) to the model as errors', async () => {
-    const { llm, run } = setup([call('save_draft_plan'), call('finish', { summary: 'Done.' })], {
-      tools: [
-        customTool('save_draft_plan', () =>
-          Promise.reject(
-            new AppError(422, 'UNKNOWN_PLACE', 'Some place IDs do not belong to any known place.', {
-              placeIds: ['x'],
-            }),
+    const { llm, run } = setup(
+      [call('save_draft_plan'), call('finish', { summary: 'Done.', cannotBeDone: false })],
+      {
+        tools: [
+          customTool('save_draft_plan', () =>
+            Promise.reject(
+              new AppError(
+                422,
+                'UNKNOWN_PLACE',
+                'Some place IDs do not belong to any known place.',
+                {
+                  placeIds: ['x'],
+                },
+              ),
+            ),
           ),
-        ),
-        finishTool,
-      ],
-    });
+          finishTool,
+        ],
+      },
+    );
     await run();
     expect(lastToolResult(llm.requests[1]!)).toEqual({
       error: {
@@ -612,7 +629,7 @@ describe('failures', () => {
         status: 429,
         retryAfterMs: 2_000,
       }),
-      call('finish', { summary: 'Done.' }),
+      call('finish', { summary: 'Done.', cannotBeDone: false }),
     ]);
     const result = run();
 
@@ -665,7 +682,7 @@ describe('the size of each request (D59)', () => {
     const { llm, run } = setup([
       { ...call('search_places', { category: 'park' }), usage: { inputTokens: 1000 } },
       new LlmError('rate_limited', 'slow down', { retryAfterMs: 0 }),
-      call('finish', { summary: 'Done.' }),
+      call('finish', { summary: 'Done.', cannotBeDone: false }),
     ]);
     expect((await run()).end.reason).toBe('finished');
 
@@ -706,7 +723,7 @@ describe('repeated calls to a limited tool (D60)', () => {
         call('search_places', { category: 'museum' }),
         call('search_places', { category: 'museum' }),
         call('search_places', { category: 'park' }),
-        call('finish', { summary: 'Done.' }),
+        call('finish', { summary: 'Done.', cannotBeDone: false }),
       ],
       {
         tools: [limitedSearch(run), finishTool],
@@ -729,7 +746,7 @@ describe('repeated calls to a limited tool (D60)', () => {
       [
         call('search_places', { category: 'museum', near: 'gate' }),
         call('search_places', { near: 'gate', category: 'museum' }),
-        call('finish', { summary: 'Done.' }),
+        call('finish', { summary: 'Done.', cannotBeDone: false }),
       ],
       {
         tools: [limitedSearch(run), finishTool],
@@ -750,7 +767,7 @@ describe('repeated calls to a limited tool (D60)', () => {
       [
         call('search_places', { category: 'museum' }),
         call('search_places', { category: 'museum' }),
-        call('finish', { summary: 'Done.' }),
+        call('finish', { summary: 'Done.', cannotBeDone: false }),
       ],
       {
         tools: [limitedSearch(run), finishTool],
@@ -772,7 +789,7 @@ describe('repeated calls to a limited tool (D60)', () => {
         call('search_places', { category: 'museum' }),
         call('search_places', { category: 'museum' }),
         call('search_places', { category: 'park' }),
-        call('finish', { summary: 'Done.' }),
+        call('finish', { summary: 'Done.', cannotBeDone: false }),
       ],
       {
         tools: [limitedSearch(run), finishTool],
@@ -792,7 +809,7 @@ describe('repeated calls to a limited tool (D60)', () => {
       [
         call('save_draft_plan', { items: ['p-museum'] }),
         call('save_draft_plan', { items: ['p-museum'] }),
-        call('finish', { summary: 'Done.' }),
+        call('finish', { summary: 'Done.', cannotBeDone: false }),
       ],
       {
         tools: [
