@@ -4,6 +4,7 @@ import type { MemberRole, TripStatus } from '../generated/prisma/enums.ts';
 import type { Trip } from '../generated/prisma/client.ts';
 import { AppError } from '../http/errors.ts';
 import type { PlaceProvider } from '../providers/places.ts';
+import { NO_REPLAN, type PlanService, type ReplanStatus } from './planService.ts';
 
 export interface TripView {
   id: string;
@@ -21,9 +22,11 @@ export interface TripView {
   status: TripStatus;
   createdAt: string;
   myRole: MemberRole;
+  /** Whether the accepted plan needs a re-plan, and why (D76, D78). */
+  replan: ReplanStatus;
 }
 
-export function toTripView(trip: Trip, myRole: MemberRole): TripView {
+function toTripView(trip: Trip, myRole: MemberRole, replan: ReplanStatus): TripView {
   return {
     id: trip.id,
     title: trip.title,
@@ -45,6 +48,7 @@ export function toTripView(trip: Trip, myRole: MemberRole): TripView {
     status: trip.status,
     createdAt: trip.createdAt.toISOString(),
     myRole,
+    replan,
   };
 }
 
@@ -57,8 +61,15 @@ function assertValidDates(start: Date, end: Date): void {
   }
 }
 
-export function createTripService(deps: { prisma: PrismaClient; placeProvider: PlaceProvider }) {
-  const { prisma, placeProvider } = deps;
+export function createTripService(deps: {
+  prisma: PrismaClient;
+  placeProvider: PlaceProvider;
+  plans: Pick<PlanService, 'revalidateTrip' | 'replanStatus'>;
+}) {
+  const { prisma, placeProvider, plans } = deps;
+
+  const replanOf = async (tripId: string) =>
+    (await plans.replanStatus([tripId])).get(tripId) ?? NO_REPLAN;
 
   /**
    * Geocodes the destination once. With several matches and no choice yet, answers 409
@@ -132,7 +143,7 @@ export function createTripService(deps: { prisma: PrismaClient; placeProvider: P
         members: { create: { userId, role: 'owner' } },
       },
     });
-    return toTripView(trip, 'owner');
+    return toTripView(trip, 'owner', NO_REPLAN);
   }
 
   async function listTrips(userId: string): Promise<TripView[]> {
@@ -141,12 +152,15 @@ export function createTripService(deps: { prisma: PrismaClient; placeProvider: P
       include: { trip: true },
       orderBy: { trip: { startDate: 'asc' } },
     });
-    return memberships.map((membership) => toTripView(membership.trip, membership.role));
+    const replans = await plans.replanStatus(memberships.map((membership) => membership.tripId));
+    return memberships.map((membership) =>
+      toTripView(membership.trip, membership.role, replans.get(membership.tripId) ?? NO_REPLAN),
+    );
   }
 
   async function getTrip(tripId: string, myRole: MemberRole): Promise<TripView> {
     const trip = await prisma.trip.findUniqueOrThrow({ where: { id: tripId } });
-    return toTripView(trip, myRole);
+    return toTripView(trip, myRole, await replanOf(tripId));
   }
 
   async function updateTrip(
@@ -169,7 +183,15 @@ export function createTripService(deps: { prisma: PrismaClient; placeProvider: P
         endDate,
       },
     });
-    return toTripView(trip, myRole);
+    // The validator reads the dates and the currency; a new title changes nothing it checks.
+    if (
+      patch.startDate !== undefined ||
+      patch.endDate !== undefined ||
+      patch.currency !== undefined
+    ) {
+      await plans.revalidateTrip(tripId);
+    }
+    return toTripView(trip, myRole, await replanOf(tripId));
   }
 
   async function deleteTrip(tripId: string): Promise<void> {

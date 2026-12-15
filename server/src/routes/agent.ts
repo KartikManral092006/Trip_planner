@@ -13,8 +13,12 @@ import { requireTripRole, tripAccessOf } from '../middleware/tripAccess.ts';
  * routes.
  */
 
-// The member's request. Untrusted text: it reaches the model only inside delimiters (D45).
-const startRunSchema = z.strictObject({ message: multilineText(1000) });
+// The member's request, untrusted text that reaches the model only inside delimiters
+// (D45); or the Re-plan button, whose request the server writes (D78).
+const startRunSchema = z.union([
+  z.strictObject({ message: multilineText(1000) }),
+  z.strictObject({ replan: z.literal(true) }),
+]);
 
 const idParam = (value: string | string[] | undefined) => String(value);
 
@@ -33,11 +37,10 @@ export function tripAgentRoutes(deps: {
     runLimiter,
     requireTripRole(prisma, ['owner', 'editor']),
     async (req, res) => {
-      const { message } = parseInput(startRunSchema, req.body);
       const run = await agentRunner.startRun({
         tripId: tripAccessOf(req).tripId,
         userId: currentUser(req).id,
-        message,
+        request: parseInput(startRunSchema, req.body),
       });
       res.status(202).json({ run });
     },

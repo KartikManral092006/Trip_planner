@@ -1491,6 +1491,53 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
 - **Limit:** the About page does not yet say that votes are counted, not attributed, or that
   the model sees vote questions and counts. That comes with the web step.
 
+### D78. Re-checking plans when the trip changes, and the Re-plan button
+
+- **What counts as a change (PLAN.md section 11):** the facts the validator reads. The
+  trip's dates or currency, a member's budget or pace, the category budgets, and who is in
+  the trip: joining, leaving, being removed, or deleting an account. A new title or new
+  interests change nothing it checks, so nothing is re-checked.
+- **Which plans:** every version still in use (draft, proposed, accepted), not only the
+  accepted one PLAN.md names. Draft reports are shown in the version list, and
+  `propose_options` refuses a plan whose stored report has errors (D77), so an out-of-date
+  draft report would mislead both. Superseded versions are history (D39). The flag still
+  comes from the accepted plan only (D76).
+- **Cost:** a trip with no plan (members usually set their preferences first) costs one
+  count and no forecast. Otherwise one forecast lookup covers every trip day: the weather
+  client caches one answer per place for 3 hours (P3), so it makes at most one Open-Meteo
+  request. Then every plan is checked in one transaction.
+- **Order:** the change is saved, then the plans are checked within the same request, so
+  the answer to a date change already carries the new flag. The check locks the trip's
+  row, then its plans' rows, the same order as saving and accepting. So it waits for an
+  acceptance or an item edit in progress rather than overwriting its report. If the dates
+  changed while the forecast was being fetched, it fetches again (at most 3 tries).
+- **Limit:** if the check fails after the change is saved (database down), the answer is
+  500 although the change is kept. The next change, item edit or acceptance checks again,
+  and accepting always re-checks first, so an out-of-date report never lets a plan with
+  errors be accepted.
+- **The flag:** every trip in `GET /trips` and `GET /trips/:id` carries `replan`:
+  `needed`, the accepted version, its error count and its open weather alerts. A rain
+  warning in the report does not flag the trip; an alert from the forecast job (step 4)
+  does.
+- **`plans.revalidated`** (with the plan IDs) is an extra event, not in PLAN.md section
+  11's list (like `proposal.closed`, D77): other members' open pages refresh.
+- **The Re-plan button:** `POST /trips/:id/agent/runs` with `{ replan: true }`, for owners
+  and editors.
+  - The server works out the reasons when it is pressed. With none, the answer is 409
+    `REPLAN_NOT_NEEDED` and no run starts.
+  - The trigger is `constraint_change` when the accepted plan has errors, else
+    `forecast_alert`. A run has one trigger; errors come first because they block
+    accepting.
+  - The server writes the request from the counts, for example: "Please re-plan: the
+    accepted plan (version 3) now has 2 errors after a change to the trip. Fix this in a
+    new draft, and keep the rest of the plan where you can." It holds no member or map
+    text and is stored as the presser's message.
+  - It counts toward the daily run limits like any run (D57).
+  - No typed note goes with it: a member who wants something specific writes a normal
+    request.
+- **Not yet:** the web page (step 5). The agent's trip context does not list open weather
+  alerts; that comes with the forecast job (step 4).
+
 ## Provider rules applied
 
 Every service's documentation was read on 2026-12-13.

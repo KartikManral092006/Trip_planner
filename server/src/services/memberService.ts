@@ -3,6 +3,7 @@ import type { Interest } from '../domain/interests.ts';
 import { formatMoney } from '../domain/money.ts';
 import type { MemberRole, Pace } from '../generated/prisma/enums.ts';
 import { AppError, forbidden } from '../http/errors.ts';
+import type { PlanService } from './planService.ts';
 
 export interface MemberView {
   userId: string;
@@ -16,8 +17,11 @@ export interface MemberView {
 
 const memberNotFound = () => new AppError(404, 'MEMBER_NOT_FOUND', 'Member not found.');
 
-export function createMemberService(deps: { prisma: PrismaClient }) {
-  const { prisma } = deps;
+export function createMemberService(deps: {
+  prisma: PrismaClient;
+  plans: Pick<PlanService, 'revalidateTrip'>;
+}) {
+  const { prisma, plans } = deps;
 
   const toView = (member: {
     userId: string;
@@ -63,6 +67,10 @@ export function createMemberService(deps: { prisma: PrismaClient }) {
       },
       include: { user: { select: { displayName: true } } },
     });
+    // The validator reads budgets and paces; interests only guide the agent.
+    if (patch.budgetPerPerson !== undefined || patch.pace !== undefined) {
+      await plans.revalidateTrip(tripId);
+    }
     return toView(member);
   }
 
@@ -91,6 +99,8 @@ export function createMemberService(deps: { prisma: PrismaClient }) {
       where: { tripId, userId: targetUserId },
     });
     if (count === 0) throw memberNotFound();
+    // The group's lowest budget and most relaxed pace may have changed.
+    await plans.revalidateTrip(tripId);
   }
 
   return { listMembers, updateMyMembership, removeMember };

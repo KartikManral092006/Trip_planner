@@ -1,16 +1,17 @@
 import type { PrismaClient } from '../db.ts';
 import type { EventBus } from '../events/bus.ts';
 import { Prisma, type AgentRun } from '../generated/prisma/client.ts';
-import type { AgentRunStatus, AgentStopReason } from '../generated/prisma/enums.ts';
+import type { AgentRunStatus, AgentStopReason, AgentTrigger } from '../generated/prisma/enums.ts';
 import { AppError } from '../http/errors.ts';
 import type { Logger } from '../lib/logger.ts';
 import type { RoutingProvider } from '../providers/routing.ts';
 import type { WeatherProvider } from '../providers/weather.ts';
 import type { PlaceService } from '../services/placeService.ts';
-import type { PlanService } from '../services/planService.ts';
+import { NO_REPLAN, type PlanService } from '../services/planService.ts';
 import type { ProposalService } from '../services/proposalService.ts';
 import { buildTripContext } from './context.ts';
 import { createPlaceRefs } from './placeRefs.ts';
+import { replanRequest, replanTrigger } from './replan.ts';
 import type { LlmClient } from './llm.ts';
 import { runAgentLoop, type LoopEnd, type RunTotals, type StepRecorder } from './loop.ts';
 import { cleanText, initialMessages } from './prompt.ts';
@@ -67,6 +68,16 @@ const runActive = () =>
     'RUN_ACTIVE',
     'The assistant is already working on this trip. Wait for it, or stop it.',
   );
+
+const replanNotNeeded = () =>
+  new AppError(
+    409,
+    'REPLAN_NOT_NEEDED',
+    'The accepted plan has no errors and no weather alerts, so there is nothing to re-plan.',
+  );
+
+/** What starts a run: a member's request, or the Re-plan button (D78). */
+export type RunRequest = { message: string } | { replan: true };
 
 const dailyLimit = (scope: 'member' | 'app') =>
   new AppError(
@@ -167,7 +178,7 @@ export interface AgentRunnerDeps {
   /** Null when no language model is configured: starting a run then answers 503. */
   llm: LlmClient | null;
   placeService: Pick<PlaceService, 'searchPlaces'>;
-  planService: Pick<PlanService, 'createDraftPlan' | 'getPlan'>;
+  planService: Pick<PlanService, 'createDraftPlan' | 'getPlan' | 'replanStatus'>;
   proposalService: Pick<ProposalService, 'createProposal' | 'recentProposals'>;
   routing: RoutingProvider;
   weather: WeatherProvider;
@@ -360,9 +371,22 @@ export function createAgentRunner(deps: AgentRunnerDeps) {
    * background. Daily limits are checked under a lock, so two requests at the same moment
    * cannot both take the last run of the day.
    */
-  async function startRun(input: { tripId: string; userId: string; message: string }) {
+  async function startRun(input: { tripId: string; userId: string; request: RunRequest }) {
     if (!llm) throw agentUnavailable();
     const dayStart = startOfUtcDay(now());
+
+    // A re-plan is worked out from the trip as it is now (D76): its request and trigger too.
+    let message: string;
+    let trigger: AgentTrigger = 'user_request';
+    if ('replan' in input.request) {
+      const status =
+        (await deps.planService.replanStatus([input.tripId])).get(input.tripId) ?? NO_REPLAN;
+      if (!status.needed) throw replanNotNeeded();
+      message = replanRequest(status);
+      trigger = replanTrigger(status);
+    } else {
+      message = input.request.message;
+    }
 
     let run;
     try {
@@ -376,14 +400,14 @@ export function createAgentRunner(deps: AgentRunnerDeps) {
         if (all >= settings.runsPerDay) throw dailyLimit('app');
 
         const created = await tx.agentRun.create({
-          data: { tripId: input.tripId, triggeredById: input.userId, trigger: 'user_request' },
+          data: { tripId: input.tripId, triggeredById: input.userId, trigger },
         });
         await tx.tripMessage.create({
           data: {
             tripId: input.tripId,
             userId: input.userId,
             role: 'user',
-            content: input.message,
+            content: message,
             runId: created.id,
           },
         });
@@ -399,7 +423,7 @@ export function createAgentRunner(deps: AgentRunnerDeps) {
 
     const controller = new AbortController();
     const done = execute(
-      { id: run.id, tripId: run.tripId, requesterId: input.userId, message: input.message },
+      { id: run.id, tripId: run.tripId, requesterId: input.userId, message },
       llm,
       controller.signal,
     )

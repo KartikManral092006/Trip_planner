@@ -5,6 +5,7 @@ import { noEvents, type EventBus } from '../events/bus.ts';
 import { Prisma } from '../generated/prisma/client.ts';
 import type { MemberRole } from '../generated/prisma/enums.ts';
 import { AppError } from '../http/errors.ts';
+import type { PlanService } from './planService.ts';
 
 /*
  * Invite links. The token is 32 random bytes (256 bits), shown once when the invite is
@@ -42,8 +43,9 @@ export function createInviteService(deps: {
   appOrigin: string;
   /** Tells the trip's open pages when someone joins. */
   events?: Pick<EventBus, 'publish'>;
+  plans: Pick<PlanService, 'revalidateTrip'>;
 }) {
-  const { prisma, appOrigin } = deps;
+  const { prisma, appOrigin, plans } = deps;
   const events = deps.events ?? noEvents;
 
   function tokenHashOrThrow(token: string): string {
@@ -113,6 +115,8 @@ export function createInviteService(deps: {
     const result = await joinTrip(token, userId);
     if (!result.alreadyMember) {
       events.publish(result.tripId, { type: 'member.joined', data: { userId } });
+      // A new member brings a budget (none yet) and a pace the plans were not checked against.
+      await plans.revalidateTrip(result.tripId);
     }
     return result;
   }

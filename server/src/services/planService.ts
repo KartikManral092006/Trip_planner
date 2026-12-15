@@ -1,5 +1,5 @@
 import type { PrismaClient } from '../db.ts';
-import { formatDateOnly } from '../domain/dates.ts';
+import { formatDateOnly, parseDateOnly, tripLengthDays } from '../domain/dates.ts';
 import { formatMoney } from '../domain/money.ts';
 import { noEvents, type EventBus } from '../events/bus.ts';
 import type { PlanStatus } from '../generated/prisma/enums.ts';
@@ -65,6 +65,27 @@ export interface PlanView {
   validation: StoredReport;
   days: { dayNo: number; date: string; items: PlanItemView[] }[];
 }
+
+/**
+ * Whether a trip needs a re-plan (D76): worked out from the accepted plan's stored report
+ * and the open weather alerts on its items, never stored.
+ */
+export interface ReplanStatus {
+  needed: boolean;
+  /** The accepted plan's version; null when no plan is accepted. */
+  acceptedVersionNo: number | null;
+  /** Errors in the accepted plan's latest check. */
+  planErrors: number;
+  /** Open weather alerts on the accepted plan's items. */
+  weatherAlerts: number;
+}
+
+export const NO_REPLAN: ReplanStatus = {
+  needed: false,
+  acceptedVersionNo: null,
+  planErrors: 0,
+  weatherAlerts: 0,
+};
 
 export interface PlanSummary {
   id: string;
@@ -463,7 +484,108 @@ export function createPlanService(deps: {
     return view;
   }
 
-  return { createDraftPlan, listPlans, getPlan, updateItem, acceptPlan };
+  /**
+   * A fact the validator uses has changed (PLAN.md section 11): the trip's dates or
+   * currency, a member's budget or pace, the category budgets, or who is in the trip.
+   * Re-checks every plan still in use (draft, proposed, accepted) against the new facts and
+   * stores the reports; superseded versions are history (D78). Returns the plans checked.
+   *
+   * The forecast covers every trip day, so one lookup serves every plan (the weather
+   * client caches one answer per place, P3). It is fetched before the transaction; if the
+   * dates changed meanwhile, it is fetched again.
+   */
+  async function revalidateTrip(tripId: string): Promise<{ planIds: string[] }> {
+    const inUse = { tripId, status: { not: 'superseded' as const } };
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      // No plan, no work: members usually set their preferences before any plan exists.
+      if ((await prisma.plan.count({ where: inUse })) === 0) return { planIds: [] };
+      const trip = await prisma.trip.findUnique({ where: { id: tripId } });
+      if (!trip) return { planIds: [] };
+      const startDate = formatDateOnly(trip.startDate);
+      const endDate = formatDateOnly(trip.endDate);
+      const days = tripLengthDays(parseDateOnly(startDate), parseDateOnly(endDate));
+      const forecasts = await fetchForecasts(
+        weather,
+        { lat: trip.destLat, lon: trip.destLon },
+        Array.from({ length: days }, (_, index) => dateOfDay(startDate, index + 1)),
+      );
+
+      const planIds = await prisma.$transaction(async (tx) => {
+        // The same order as accepting and saving: the trip's row first, then its plans.
+        const locked = await tx.$queryRaw<{ start_date: Date; end_date: Date }[]>`
+          SELECT start_date, end_date FROM trips WHERE id = ${tripId}::uuid FOR UPDATE`;
+        const row = locked[0];
+        if (!row) return [];
+        if (
+          formatDateOnly(row.start_date) !== startDate ||
+          formatDateOnly(row.end_date) !== endDate
+        ) {
+          return null; // The dates changed after the forecast was fetched.
+        }
+        // Waits for an item edit in progress, so its report is not overwritten with an older one.
+        const plans = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id::text AS id FROM plans
+          WHERE trip_id = ${tripId}::uuid AND status <> 'superseded'
+          ORDER BY version_no FOR UPDATE`;
+        for (const plan of plans) {
+          const report = await validateStored(tx, plan.id, forecasts);
+          await tx.plan.update({
+            where: { id: plan.id },
+            data: { validation: toStoredReport(report, now()) },
+          });
+        }
+        return plans.map((plan) => plan.id);
+      });
+      if (planIds === null) continue;
+      if (planIds.length > 0) {
+        events.publish(tripId, { type: 'plans.revalidated', data: { planIds } });
+      }
+      return { planIds };
+    }
+    throw new Error('The trip dates kept changing while its plans were re-checked.');
+  }
+
+  /** The re-plan flag for each trip (D76); trips with no accepted plan get NO_REPLAN. */
+  async function replanStatus(tripIds: readonly string[]): Promise<Map<string, ReplanStatus>> {
+    const [accepted, alerts] = await Promise.all([
+      prisma.plan.findMany({
+        where: { tripId: { in: [...tripIds] }, status: 'accepted' },
+        select: { tripId: true, versionNo: true, validation: true },
+      }),
+      prisma.weatherAlert.groupBy({
+        by: ['tripId'],
+        where: {
+          tripId: { in: [...tripIds] },
+          resolved: false,
+          planItem: { plan: { status: 'accepted' } },
+        },
+        _count: { _all: true },
+      }),
+    ]);
+    const alertCount = new Map(alerts.map((row) => [row.tripId, row._count._all]));
+    const statuses = new Map<string, ReplanStatus>();
+    for (const plan of accepted) {
+      const planErrors = storedReportSchema.parse(plan.validation).errors.length;
+      const weatherAlerts = alertCount.get(plan.tripId) ?? 0;
+      statuses.set(plan.tripId, {
+        needed: planErrors > 0 || weatherAlerts > 0,
+        acceptedVersionNo: plan.versionNo,
+        planErrors,
+        weatherAlerts,
+      });
+    }
+    return new Map(tripIds.map((id) => [id, statuses.get(id) ?? NO_REPLAN]));
+  }
+
+  return {
+    createDraftPlan,
+    listPlans,
+    getPlan,
+    updateItem,
+    acceptPlan,
+    revalidateTrip,
+    replanStatus,
+  };
 }
 
 export type PlanService = ReturnType<typeof createPlanService>;

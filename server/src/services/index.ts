@@ -46,11 +46,17 @@ export function createServices(deps: {
   const proposalService = createProposalService({ prisma, events });
   return {
     events,
-    authService: createAuthService({ prisma }),
-    tripService: createTripService({ prisma, placeProvider }),
-    memberService: createMemberService({ prisma }),
-    inviteService: createInviteService({ prisma, appOrigin: deps.appOrigin, events }),
-    budgetService: createBudgetService({ prisma }),
+    // Changing a fact the validator uses re-checks the trip's plans (D78).
+    authService: createAuthService({ prisma, plans: planService }),
+    tripService: createTripService({ prisma, placeProvider, plans: planService }),
+    memberService: createMemberService({ prisma, plans: planService }),
+    inviteService: createInviteService({
+      prisma,
+      appOrigin: deps.appOrigin,
+      events,
+      plans: planService,
+    }),
+    budgetService: createBudgetService({ prisma, plans: planService }),
     placeService,
     planService,
     proposalService,

@@ -26,6 +26,8 @@ export type TripEvent =
   | { type: 'run.started'; data: { runId: string } }
   | { type: 'plan.created'; data: { planId: string; versionNo: number; runId: string | null } }
   | { type: 'plan.accepted'; data: { planId: string; versionNo: number } }
+  // A trip fact changed and these plans' reports were checked again (D78).
+  | { type: 'plans.revalidated'; data: { planIds: string[] } }
   | { type: 'member.joined'; data: { userId: string } }
   // Votes are counted, never attributed: no event says who voted (D77).
   | { type: 'proposal.created'; data: { proposalId: string } }

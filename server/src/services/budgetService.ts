@@ -1,14 +1,18 @@
 import type { PrismaClient } from '../db.ts';
 import { formatMoney } from '../domain/money.ts';
 import type { BudgetCategory } from '../generated/prisma/enums.ts';
+import type { PlanService } from './planService.ts';
 
 export const BUDGET_CATEGORIES = ['stay', 'food', 'local_transport', 'other'] as const;
 
 /** Per person per day, as a decimal string; null when the group has not set it. */
 export type CategoryBudgets = Record<BudgetCategory, string | null>;
 
-export function createBudgetService(deps: { prisma: PrismaClient }) {
-  const { prisma } = deps;
+export function createBudgetService(deps: {
+  prisma: PrismaClient;
+  plans: Pick<PlanService, 'revalidateTrip'>;
+}) {
+  const { prisma, plans } = deps;
 
   async function getBudgets(tripId: string): Promise<CategoryBudgets> {
     const rows = await prisma.categoryBudget.findMany({ where: { tripId } });
@@ -35,6 +39,7 @@ export function createBudgetService(deps: { prisma: PrismaClient }) {
       prisma.categoryBudget.deleteMany({ where: { tripId } }),
       prisma.categoryBudget.createMany({ data: rows }),
     ]);
+    await plans.revalidateTrip(tripId);
     return getBudgets(tripId);
   }
 

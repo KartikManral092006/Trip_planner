@@ -4,6 +4,7 @@ import type { PrismaClient } from '../db.ts';
 import { pickSuccessor } from '../domain/ownership.ts';
 import { Prisma } from '../generated/prisma/client.ts';
 import { AppError } from '../http/errors.ts';
+import type { PlanService } from './planService.ts';
 
 export interface PublicUser {
   id: string;
@@ -20,8 +21,11 @@ const invalidCredentials = () =>
 
 export const normaliseEmail = (email: string) => email.trim().toLowerCase();
 
-export function createAuthService(deps: { prisma: PrismaClient }) {
-  const { prisma } = deps;
+export function createAuthService(deps: {
+  prisma: PrismaClient;
+  plans: Pick<PlanService, 'revalidateTrip'>;
+}) {
+  const { prisma, plans } = deps;
 
   // Hashed once, on first use. Logging in with an unknown email still runs a full hash
   // check against it, so both failures take about the same time.
@@ -87,8 +91,12 @@ export function createAuthService(deps: { prisma: PrismaClient }) {
       throw invalidCredentials();
     }
 
-    return prisma.$transaction(async (tx) => {
+    const { deletedTripIds, memberOf } = await prisma.$transaction(async (tx) => {
       const deletedTripIds: string[] = [];
+      const memberOf = await tx.tripMember.findMany({
+        where: { userId },
+        select: { tripId: true },
+      });
       const ownedTrips = await tx.trip.findMany({
         where: { ownerId: userId },
         select: {
@@ -116,8 +124,15 @@ export function createAuthService(deps: { prisma: PrismaClient }) {
 
       // Cascades remove the user's memberships and the invites they created.
       await tx.user.delete({ where: { id: userId } });
-      return deletedTripIds;
+      return { deletedTripIds, memberOf };
     });
+
+    // Every trip they were in and that still exists has one member fewer: check its plans.
+    const deleted = new Set(deletedTripIds);
+    for (const { tripId } of memberOf) {
+      if (!deleted.has(tripId)) await plans.revalidateTrip(tripId);
+    }
+    return deletedTripIds;
   }
 
   return { register, login, deleteAccount };
