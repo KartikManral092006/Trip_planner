@@ -1,10 +1,10 @@
 import type { PrismaClient } from '../db.ts';
 import type { Logger } from '../lib/logger.ts';
-import { createPostgresCache } from './cache.ts';
+import { createPostgresCache, type ApiCache } from './cache.ts';
 import type { HttpDeps } from './http.ts';
 import { createNominatimProvider, NOMINATIM_RULE } from './places.nominatim.ts';
 import type { PlaceProvider } from './places.ts';
-import { createLimiter, createPostgresSlotStore } from './rateLimiter.ts';
+import { createLimiter, createPostgresSlotStore, type SlotStore } from './rateLimiter.ts';
 import { createOrsRouting, ORS_RULE } from './routing.ors.ts';
 import { estimateOnlyRouting, withEstimateFallback, type RoutingProvider } from './routing.ts';
 import { createOpenMeteoProvider, OPEN_METEO_RULE } from './weather.openmeteo.ts';
@@ -23,6 +23,35 @@ export interface Providers {
 
 /** Longest a request may wait in the queue before it is refused as "busy". */
 const MAX_QUEUE_WAIT_MS = 30_000;
+
+const openMeteo = (http: HttpDeps, cache: ApiCache, store: SlotStore, userAgent: string) =>
+  createOpenMeteoProvider({
+    http,
+    cache,
+    userAgent,
+    limiter: createLimiter({
+      provider: 'openmeteo',
+      rule: OPEN_METEO_RULE,
+      store,
+      maxWaitMs: MAX_QUEUE_WAIT_MS,
+    }),
+  });
+
+/** The weather provider alone, for the forecast job: same cache and limits as the API. */
+export function createLiveWeather(deps: {
+  prisma: PrismaClient;
+  logger: Logger;
+  userAgent: string;
+  fetch?: typeof globalThis.fetch;
+}): WeatherProvider {
+  const http: HttpDeps = { fetch: deps.fetch ?? globalThis.fetch, logger: deps.logger };
+  return openMeteo(
+    http,
+    createPostgresCache(deps.prisma),
+    createPostgresSlotStore(deps.prisma),
+    deps.userAgent,
+  );
+}
 
 export function createLiveProviders(deps: {
   prisma: PrismaClient;
@@ -53,17 +82,7 @@ export function createLiveProviders(deps: {
         maxWaitMs: MAX_QUEUE_WAIT_MS,
       }),
     }),
-    weather: createOpenMeteoProvider({
-      http,
-      cache,
-      userAgent,
-      limiter: createLimiter({
-        provider: 'openmeteo',
-        rule: OPEN_METEO_RULE,
-        store,
-        maxWaitMs: MAX_QUEUE_WAIT_MS,
-      }),
-    }),
+    weather: openMeteo(http, cache, store, userAgent),
     // Any routing failure (outage, quota, no route) becomes a marked estimate.
     routing:
       orsApiKey === undefined

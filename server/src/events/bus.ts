@@ -32,7 +32,10 @@ export type TripEvent =
   // Votes are counted, never attributed: no event says who voted (D77).
   | { type: 'proposal.created'; data: { proposalId: string } }
   | { type: 'vote.cast'; data: { proposalId: string } }
-  | { type: 'proposal.closed'; data: { proposalId: string } };
+  | { type: 'proposal.closed'; data: { proposalId: string } }
+  // From the forecast job, through Postgres NOTIFY (src/events/alertListener.ts, D79).
+  | { type: 'alert.created'; data: { alertId: string } }
+  | { type: 'alert.resolved'; data: { alertId: string } };
 
 export type TripEventType = TripEvent['type'];
 

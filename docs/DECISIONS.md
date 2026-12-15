@@ -1535,8 +1535,80 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   - It counts toward the daily run limits like any run (D57).
   - No typed note goes with it: a member who wants something specific writes a normal
     request.
-- **Not yet:** the web page (step 5). The agent's trip context does not list open weather
-  alerts; that comes with the forecast job (step 4).
+- **Not yet:** the web page (step 5). How the agent learns of weather alerts: D79.
+
+### D79. The forecast job, weather alerts and live alert events
+
+- **When it runs:** `.github/workflows/forecast-check.yml`, every 6 hours at minute 17
+  (UTC), and by hand. GitHub's docs (read 2026-12-15) say:
+  - Scheduled runs use the default branch only.
+  - They can be delayed or dropped at busy times, such as the start of each hour.
+  - In a public repository they switch off after 60 days without activity.
+- **Every 6 hours is a choice, not a measurement.** It makes 4 Open-Meteo requests per
+  active trip a day, far under the 10,000 a day allowed (P3). An alert can arrive about 6
+  hours after the forecast turns, plus any GitHub delay.
+- **The workflow:** one run at a time, a 15-minute limit, read-only permissions, and the
+  same pinned actions as `ci.yml`. The secrets `DATABASE_URL` and `CONTACT_EMAIL` and the
+  variable `APP_NAME` reach only the job's last step, not package installation. The job
+  needs no session secret or model key (`loadJobConfig`).
+- **Not running yet:** the project has no GitHub repository (an open item), and the secrets
+  are set in Phase 8.
+- **Which trips:**
+  - Every trip with an accepted plan that is not over and starts within 16 days. "Not
+    over" counts from yesterday in UTC, so every destination's today is included; 16 days
+    is Open-Meteo's longest forecast (P3).
+  - Every trip with an open alert, whatever its dates, so the alert can be resolved.
+- **The rule:** an alert opens for an outdoor item of the accepted plan, on a day inside
+  the trip, whose chance of rain is at least 60%. That is the validator's rain warning
+  threshold, so an alert and the plan's warning never disagree. An item has at most one
+  open alert; its details are the values read when it opened.
+- **An alert is resolved** when that stops being true: the chance fell below 60%, the day
+  passed, or the item left the accepted plan or became an indoor item. An item that moved
+  to another date gets its alert resolved, and a new one if the new day is rainy too.
+- **Failures:** when the weather service fails for a trip, its alerts are left as they are
+  (no forecast is no reason to close one), and the run exits with 1, so it shows as failed
+  in GitHub Actions. A trip whose dates changed during the check waits for the next run.
+- **Plans are re-checked too.** After each trip, the job re-checks its plans (D78) with the
+  same cached forecast, so the plan's report shows the same rain warning. That is also how
+  the agent learns of it: its trip context shows the accepted plan's warnings ("Day 3
+  (2026-12-17): 90% chance of rain, and 1 outdoor item is planned."). Open alerts are not
+  listed separately, which keeps the prompt shorter.
+- **Locking:** each trip is checked in one transaction that locks the trip's row first, as
+  in D78.
+- **NOTIFY:** one per opened or resolved alert, `{ tripId, alertId, kind }`, on the
+  channel `tripwise_weather_alerts`. It is sent with `pg_notify` inside the transaction.
+  PostgreSQL's docs (read 2026-12-15) say it is delivered only when the transaction
+  commits and dropped if it rolls back; payloads must be under 8,000 bytes.
+- **The listener:** the API keeps one connection of its own (a node-postgres `Client`)
+  that LISTENs.
+  - `pg` 8.23.1 was already installed through Prisma's adapter. It is now a direct
+    dependency, with no new package downloaded.
+  - node-postgres does not reconnect by itself, so the listener does. It waits 1 s, then
+    twice as long after each failure, up to 60 s.
+  - Notices are checked with Zod, because anyone who can write to the database can send
+    one. Bad ones are dropped and logged without their content.
+  - A valid notice becomes `alert.created` or `alert.resolved`, carrying the alert's ID
+    only. `alert.resolved` is an extra event, not in PLAN.md section 11's list (like
+    `proposal.closed`, D77): the flag must clear on screen too.
+- **Limits:**
+  - Notices sent while the listener is reconnecting are lost; the page shows the alerts
+    when it next loads the trip.
+  - The listener uses `DATABASE_URL`. A host that puts connections through a pooler in
+    transaction mode may not keep a LISTEN (PostgreSQL's docs do not cover poolers). To
+    check in Phase 8 (D76).
+  - An open alert's details are not updated; the plan's report shows the latest chance.
+  - Rain is the only reason (D76).
+- **Tests:**
+  - The job runs against the recorded 2026-12-13 Kyoto forecast through the real
+    Open-Meteo client. The 90% day opens an alert.
+  - Moving the trip resolves that alert and opens one on the 93% day.
+  - A newly accepted plan resolves the old alert, and so does a day that has passed.
+  - A falling chance of rain uses scripted test inputs.
+  - A weather failure leaves the alerts open.
+  - NOTIFY reaches the listener on the test database, which reconnects after its connection
+    is killed.
+- **Run by hand:** `npm run job:forecast` ran against the local database on 2026-12-15. No
+  trip had an accepted plan, so it checked nothing and sent no request.
 
 ## Provider rules applied
 

@@ -2,6 +2,7 @@ import { createGroqLlm, GROQ_RULE } from './agent/llm.groq.ts';
 import { createApp } from './app.ts';
 import { buildUserAgent, loadConfig } from './config.ts';
 import { createPrismaClient } from './db.ts';
+import { startAlertListener } from './events/alertListener.ts';
 import { createEventBus } from './events/bus.ts';
 import { createLogger } from './lib/logger.ts';
 import { appVersion } from './lib/version.ts';
@@ -54,6 +55,13 @@ const services = createServices({
 // Runs left "running" by the previous process were cut off (PLAN.md section 9).
 await services.agentRunner.recoverStaleRuns();
 
+// The forecast job runs elsewhere; its alerts arrive through Postgres NOTIFY (D79).
+const alertListener = startAlertListener({
+  connectionString: config.DATABASE_URL,
+  events,
+  logger,
+});
+
 const app = createApp({
   config,
   prisma,
@@ -72,7 +80,7 @@ function shutdown(signal: string) {
   logger.info('shutting down', { signal });
   // Open event streams would keep server.close() waiting; end them first.
   events.closeAll();
-  void services.agentRunner.shutdown().finally(() => {
+  void Promise.all([alertListener.stop(), services.agentRunner.shutdown()]).finally(() => {
     server.close(() => {
       void prisma.$disconnect().finally(() => process.exit(0));
     });

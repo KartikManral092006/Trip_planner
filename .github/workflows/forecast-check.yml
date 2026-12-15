@@ -1,0 +1,51 @@
+name: Forecast check
+
+# The forecast re-check (server/src/jobs/forecastCheck.ts, D79): opens and resolves
+# weather alerts for trips with an accepted plan. GitHub runs scheduled workflows only
+# from the default branch, and in a public repository it switches them off after 60
+# days without activity (checked in GitHub's docs on 2026-12-15).
+on:
+  schedule:
+    # Every 6 hours at minute 17, in UTC. GitHub delays or drops scheduled runs at busy
+    # times such as the start of each hour, so this avoids minute 0.
+    - cron: '17 */6 * * *'
+  # Lets a person run it by hand from the Actions tab.
+  workflow_dispatch:
+
+# Least privilege: the job only needs to read the code.
+permissions:
+  contents: read
+
+# One run at a time: a run that starts while another works waits for it.
+concurrency:
+  group: forecast-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    # Normally a minute or two; the default limit is 6 hours.
+    timeout-minutes: 15
+
+    steps:
+      # Pinned to the same commits as ci.yml; the comment records the release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      # The Prisma client is generated code (gitignored).
+      - run: npm run -w server db:generate
+
+      # The secrets are given to this step only, not to installing packages.
+      - name: Check forecasts
+        run: npm run -w server job:forecast
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          APP_NAME: ${{ vars.APP_NAME }}
+          CONTACT_EMAIL: ${{ secrets.CONTACT_EMAIL }}

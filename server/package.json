@@ -16,7 +16,8 @@
     "providers:unblock": "node --env-file-if-exists=../.env scripts/providers/unblock.ts",
     "plan:places": "node --env-file-if-exists=../.env scripts/plans/plan.ts places",
     "plan:create": "node --env-file-if-exists=../.env scripts/plans/plan.ts create",
-    "agent:steps": "node --env-file-if-exists=../.env scripts/agent/steps.ts"
+    "agent:steps": "node --env-file-if-exists=../.env scripts/agent/steps.ts",
+    "job:forecast": "node --env-file-if-exists=../.env scripts/jobs/forecastCheck.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
@@ -27,12 +28,14 @@
     "groq-sdk": "1.6.0",
     "helmet": "9.0.0",
     "jose": "6.3.1",
+    "pg": "8.23.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/cookie-parser": "1.4.10",
     "@types/express": "5.0.6",
     "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
     "@types/supertest": "7.2.1",
     "prisma": "7.10.1",
     "supertest": "7.3.2",
