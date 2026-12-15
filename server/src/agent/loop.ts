@@ -92,8 +92,8 @@ export interface LoopDeps {
   signal: AbortSignal;
 }
 
-/** Used when a 429 does not say how long to wait. */
-const DEFAULT_RATE_LIMIT_WAIT_MS = 10_000;
+/** Used when a 429 does not say how long to wait (the evaluation's baseline uses it too). */
+export const DEFAULT_RATE_LIMIT_WAIT_MS = 10_000;
 
 /** Replies left when the model is told to save and finish (D55): a save, a fix, finish. */
 const REPLIES_LEFT_WARNING = 3;

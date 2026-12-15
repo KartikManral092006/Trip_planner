@@ -1772,6 +1772,7 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   cached. The 4-requests-a-minute limit for the evaluation (P1) belongs to the runner (step
   4). Request slots are kept per database, so the evaluation database does not see the
   development app's searches: step 4 must stop the two from running at the same time.
+  (Resolved in D84: the cache and slots stay in the main database.)
 - **Tests:** the baseline (18) and the Groq client without tools (1). Breaking the code on
   purpose made a test fail each time: no lookup reuse, a tool offered, no unwrapping of a
   code fence, a missing travel mode accepted, a cut-off reply not marked, the Groq client
@@ -1838,6 +1839,54 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   breaks fail them. The tests also caught a rounding slip: (1 − 0.95) / 2 is not exactly
   0.025 in floating point, so the two quantiles are written out.
 
+### D84. Running one scenario in the evaluation
+
+- **One trip per system per scenario,** made through the app's services as in D81 and
+  named by scenario, system and attempt. Neither system sees the other's plan.
+- **Trips, runs and plans go in the evaluation's database** (`tripwise_eval`, step 4b).
+  **The cache and the pacing slots stay in the app's main database (decided by the
+  human).** The app and the evaluation then share one queue per service, so Nominatim's
+  1 request a second holds for both together, and each reuses the other's cached answers.
+  Rejected: a separate cache and queue, which would need the app left idle during runs.
+- **4 Nominatim requests a minute (P1).** The evaluation runs for days, which the policy
+  treats as bulk use. Every Nominatim request it makes, the agent's searches and the
+  baseline's lookups alike, waits 15 s after the previous one and only then reserves the
+  shared slot. Waiting after the reservation would let an app request slip in between,
+  and the wait would count against the 10 s request timeout. The app's clients take an
+  optional hook for this (`wrapLimiter`); without it nothing changes. Only one evaluation
+  runs at a time (enforced in step 4b), so the 15 s pacer lives in the process.
+- **The agent gets 675 s instead of 600 s (decided by the human):** at most 5 searches,
+  each waiting up to 15 s, where the app waits about 1 s. Real runs took 5.6 to 9.3
+  minutes (D48, D55, D56), so the pacing alone could push a run over the limit. Each
+  run's pacing wait is recorded, so the report can show it.
+- **Recorded per agent run:** how it ended, the error kind behind an `llm_error`, model
+  calls, tokens, wall time, pacing wait, HTTP requests by host, `cannotBeDone` from
+  `finish`, the message to the group, and the plans saved, with the last one's errors and
+  warnings. **Per baseline question:** the answer, its own requests, and separately the
+  scoring lookups and their score.
+- **External calls** are HTTP requests actually sent (a cache hit sends none), counted by
+  wrapping `fetch` for Groq and the map, weather and routing clients. The agent's include
+  its searches. The baseline's include only its question: the name lookups are the
+  evaluation's scoring, not something the baseline does.
+- **Retried later, not counted (decided by the human):** an agent run that ended with
+  `llm_error` because Groq asked to wait longer than the loop does (`rate_limited`: the
+  day's quota) or our own daily request cap ran out (`quota`), or one cut off because the
+  evaluation stopped (`server_shutdown`, `server_restart`); and a baseline question that
+  failed for the same quota reasons. They stay on record and the report counts them.
+  Every other ending counts, other Groq errors included.
+- **The baseline now waits out short rate limits,** as the agent's loop does (D46): a 429
+  asking for at most 65 s is waited out and the question sent again, while the waits fit
+  600 s. Before, one 429 failed it at once, where the agent would have carried on. Its
+  answer now records the error kind.
+- **Tests:** the evaluation's clients (8), one scenario per system (9) and the baseline's
+  retries (3). Breaking the code on purpose made a test fail each time, 16 of 16: no time
+  allowance, the shared slot taken before the 15 s wait, pacing on the wrong service, the
+  app's clients ignoring the hook, only some request forms counted, the first plan read
+  instead of the last, every `llm_error` retried, scoring requests counted with the
+  question, the agent counting only Groq, the baseline's waits unbounded, not retried or
+  not reported, its error kind lost, a failed question counted as a model call, the
+  evaluation's services keeping 600 s, and trips not named by system.
+
 ## Provider rules applied
 
 Every service's documentation was read on 2026-12-13.
@@ -1856,7 +1905,7 @@ without notice"), https://nominatim.org/release-docs/latest/api/Search/ and `...
 | Autocomplete / search-as-you-type is forbidden                                                                    | Search only when a user submits or the agent calls the tool                                                                                                   |
 | Systematic queries and "downloading all POIs in an area" are forbidden                                            | `search_places` always starts from a specific query and returns at most 8 results. Nothing sweeps a bounding box or loops over categories to list everything. |
 | Periodic requests from apps count as bulk geocoding                                                               | No scheduled job calls Nominatim; the forecast job uses coordinates already stored                                                                            |
-| Bulk scripts running longer than a day or at regular intervals: 4 requests per minute, single thread, one machine | The evaluation's baseline name lookups (Phase 7) will use a 4-per-minute limit                                                                                |
+| Bulk scripts running longer than a day or at regular intervals: 4 requests per minute, single thread, one machine | Every Nominatim request of the evaluation (the agent's searches and the baseline's lookups): 15 s apart, one process at a time (D84)                          |
 | Display attribution                                                                                               | Footer: "© OpenStreetMap contributors" linking to https://www.openstreetmap.org/copyright (ODbL)                                                              |
 | Apps must be able to switch service on request                                                                    | All calls go through the `PlaceProvider` interface                                                                                                            |
 | Do not submit personal data                                                                                       | Queries contain place terms only; the LLM never receives emails or names                                                                                      |

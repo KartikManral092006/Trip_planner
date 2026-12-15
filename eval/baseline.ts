@@ -4,8 +4,10 @@ import {
   estimateInputTokens,
   LlmError,
   type LlmClient,
+  type LlmErrorKind,
   type LlmUsage,
 } from '../server/src/agent/llm.ts';
+import { DEFAULT_RATE_LIMIT_WAIT_MS } from '../server/src/agent/loop.ts';
 import { createPlaceRefs } from '../server/src/agent/placeRefs.ts';
 import { cleanLine, PLAN_RULES, requestMessage } from '../server/src/agent/prompt.ts';
 import { AGENT_SETTINGS } from '../server/src/agent/settings.ts';
@@ -14,6 +16,7 @@ import { MAX_TRIP_DAYS } from '../server/src/domain/dates.ts';
 import { clockTimeSchema } from '../server/src/planning/clock.ts';
 import { type DraftPlan, MAX_ITEMS_PER_DAY } from '../server/src/planning/draftPlan.ts';
 import type { StoredReport } from '../server/src/planning/report.ts';
+import { sleep as realSleep } from '../server/src/providers/rateLimiter.ts';
 import type { PlaceService } from '../server/src/services/placeService.ts';
 import type { PlanService } from '../server/src/services/planService.ts';
 import type { ProposalService } from '../server/src/services/proposalService.ts';
@@ -101,12 +104,15 @@ export interface BaselineAnswer {
   plan: BaselinePlan | null;
   /** Why the answer could not be used, or the model's error. */
   problems: string[];
+  /** model_failed only: the client's error kind, so the runner can tell a quota from a fault. */
+  errorKind: LlmErrorKind | null;
   /** The reply as the model wrote it (model text: data, never instructions). */
   text: string | null;
   model: string;
   usage: LlmUsage | null;
   finishReason: string | null;
   latencyMs: number;
+  /** Waits before the reply: the client's own pacing, plus rate limits waited out. */
   waitedMs: number;
 }
 
@@ -117,6 +123,7 @@ export interface BaselineDeps {
   planService: Pick<PlanService, 'createDraftPlan' | 'getPlan'>;
   proposalService: Pick<ProposalService, 'recentProposals'>;
   now?: () => Date;
+  sleep?: (ms: number) => Promise<void>;
 }
 
 /** The first JSON object in the reply, ignoring code fences or words around it. */
@@ -151,29 +158,55 @@ export async function askBaseline(
       text: input.request,
     }),
   ];
-  const base = { model: deps.llm.model, plan: null, problems: [], text: null, usage: null };
+  const base = {
+    model: deps.llm.model,
+    plan: null,
+    problems: [],
+    errorKind: null,
+    text: null,
+    usage: null,
+  };
+  const sleep = deps.sleep ?? realSleep;
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
 
   let reply;
-  try {
-    reply = await deps.llm.complete({
-      messages,
-      tools: [],
-      // One call of the agent's size, which also fits Groq's per-minute limit (D59).
-      maxOutputTokens: AGENT_SETTINGS.maxOutputTokensPerCall,
-      estimatedInputTokens: estimateInputTokens(messages, [], null),
-    });
-  } catch (error) {
-    if (!(error instanceof LlmError)) throw error;
-    return {
-      ...base,
-      status: 'model_failed',
-      problems: [`${error.kind}: ${error.message}`],
-      finishReason: null,
-      latencyMs: elapsed(),
-      waitedMs: 0,
-    };
+  let rateLimitWaitMs = 0;
+  for (;;) {
+    try {
+      reply = await deps.llm.complete({
+        messages,
+        tools: [],
+        // One call of the agent's size, which also fits Groq's per-minute limit (D59).
+        maxOutputTokens: AGENT_SETTINGS.maxOutputTokensPerCall,
+        estimatedInputTokens: estimateInputTokens(messages, [], null),
+      });
+      break;
+    } catch (error) {
+      if (!(error instanceof LlmError)) throw error;
+      // As the agent's loop does (D46): a short rate limit is waited out and the request
+      // sent again, while the waits fit the agent's time limit; a long one (the day's
+      // quota) ends the attempt.
+      const waitMs = error.retryAfterMs ?? DEFAULT_RATE_LIMIT_WAIT_MS;
+      if (
+        error.kind === 'rate_limited' &&
+        waitMs <= AGENT_SETTINGS.maxRateLimitWaitMs &&
+        rateLimitWaitMs + waitMs <= AGENT_SETTINGS.timeLimitMs
+      ) {
+        await sleep(waitMs);
+        rateLimitWaitMs += waitMs;
+        continue;
+      }
+      return {
+        ...base,
+        status: 'model_failed',
+        problems: [`${error.kind}: ${error.message}`],
+        errorKind: error.kind,
+        finishReason: null,
+        latencyMs: elapsed(),
+        waitedMs: rateLimitWaitMs,
+      };
+    }
   }
 
   const answered = {
@@ -182,7 +215,7 @@ export async function askBaseline(
     usage: reply.usage,
     finishReason: reply.finishReason,
     latencyMs: elapsed(),
-    waitedMs: reply.waitedMs ?? 0,
+    waitedMs: (reply.waitedMs ?? 0) + rateLimitWaitMs,
   };
   if (reply.finishReason === 'length')
     return { ...answered, status: 'cut_off', problems: ['The reply reached the output limit.'] };

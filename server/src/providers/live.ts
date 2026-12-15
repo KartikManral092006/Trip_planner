@@ -4,7 +4,13 @@ import { createPostgresCache, type ApiCache } from './cache.ts';
 import type { HttpDeps } from './http.ts';
 import { createNominatimProvider, NOMINATIM_RULE } from './places.nominatim.ts';
 import type { PlaceProvider } from './places.ts';
-import { createLimiter, createPostgresSlotStore, type SlotStore } from './rateLimiter.ts';
+import type { ProviderName } from './errors.ts';
+import {
+  createLimiter,
+  createPostgresSlotStore,
+  type Limiter,
+  type SlotStore,
+} from './rateLimiter.ts';
 import { createOrsRouting, ORS_RULE } from './routing.ors.ts';
 import { estimateOnlyRouting, withEstimateFallback, type RoutingProvider } from './routing.ts';
 import { createOpenMeteoProvider, OPEN_METEO_RULE } from './weather.openmeteo.ts';
@@ -24,17 +30,33 @@ export interface Providers {
 /** Longest a request may wait in the queue before it is refused as "busy". */
 const MAX_QUEUE_WAIT_MS = 30_000;
 
-const openMeteo = (http: HttpDeps, cache: ApiCache, store: SlotStore, userAgent: string) =>
+/**
+ * Lets a caller put its own pacing in front of a service's shared one: the evaluation
+ * spaces its Nominatim requests 15 s apart (P1, D84). The default changes nothing.
+ */
+export type WrapLimiter = (provider: ProviderName, limiter: Limiter) => Limiter;
+const unchanged: WrapLimiter = (_provider, limiter) => limiter;
+
+const openMeteo = (
+  http: HttpDeps,
+  cache: ApiCache,
+  store: SlotStore,
+  userAgent: string,
+  wrap: WrapLimiter = unchanged,
+) =>
   createOpenMeteoProvider({
     http,
     cache,
     userAgent,
-    limiter: createLimiter({
-      provider: 'openmeteo',
-      rule: OPEN_METEO_RULE,
-      store,
-      maxWaitMs: MAX_QUEUE_WAIT_MS,
-    }),
+    limiter: wrap(
+      'openmeteo',
+      createLimiter({
+        provider: 'openmeteo',
+        rule: OPEN_METEO_RULE,
+        store,
+        maxWaitMs: MAX_QUEUE_WAIT_MS,
+      }),
+    ),
   });
 
 /** The weather provider alone, for the forecast job: same cache and limits as the API. */
@@ -60,8 +82,10 @@ export function createLiveProviders(deps: {
   /** Without a key every travel time is an estimate (allowed outside production only). */
   orsApiKey: string | undefined;
   fetch?: typeof globalThis.fetch;
+  wrapLimiter?: WrapLimiter;
 }): Providers {
   const { prisma, logger, userAgent, orsApiKey } = deps;
+  const wrap = deps.wrapLimiter ?? unchanged;
   const http: HttpDeps = { fetch: deps.fetch ?? globalThis.fetch, logger };
   const cache = createPostgresCache(prisma);
   const store = createPostgresSlotStore(prisma);
@@ -75,14 +99,17 @@ export function createLiveProviders(deps: {
       http,
       cache,
       userAgent,
-      limiter: createLimiter({
-        provider: 'nominatim',
-        rule: NOMINATIM_RULE,
-        store,
-        maxWaitMs: MAX_QUEUE_WAIT_MS,
-      }),
+      limiter: wrap(
+        'nominatim',
+        createLimiter({
+          provider: 'nominatim',
+          rule: NOMINATIM_RULE,
+          store,
+          maxWaitMs: MAX_QUEUE_WAIT_MS,
+        }),
+      ),
     }),
-    weather: openMeteo(http, cache, store, userAgent),
+    weather: openMeteo(http, cache, store, userAgent, wrap),
     // Any routing failure (outage, quota, no route) becomes a marked estimate.
     routing:
       orsApiKey === undefined
@@ -93,12 +120,15 @@ export function createLiveProviders(deps: {
               cache,
               userAgent,
               apiKey: orsApiKey,
-              limiter: createLimiter({
-                provider: 'ors',
-                rule: ORS_RULE,
-                store,
-                maxWaitMs: MAX_QUEUE_WAIT_MS,
-              }),
+              limiter: wrap(
+                'ors',
+                createLimiter({
+                  provider: 'ors',
+                  rule: ORS_RULE,
+                  store,
+                  maxWaitMs: MAX_QUEUE_WAIT_MS,
+                }),
+              ),
             }),
             logger,
           ),

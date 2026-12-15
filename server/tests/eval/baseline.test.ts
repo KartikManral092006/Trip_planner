@@ -73,6 +73,7 @@ async function setup(script: ScriptStep[], provider: PlaceProvider = kyotoPlaces
   const trip = await createScenarioTrip(services, SCENARIO, { today: '2027-01-10', label: 'b1' });
   const llm = scriptedLlm(...script);
   const lookups: string[] = [];
+  const sleeps: number[] = [];
   const drafts: DraftPlan[] = [];
   const deps: BaselineDeps = {
     prisma: testPrisma(),
@@ -92,6 +93,10 @@ async function setup(script: ScriptStep[], provider: PlaceProvider = kyotoPlaces
     },
     proposalService: services.proposalService,
     now: () => NOW,
+    sleep: (ms) => {
+      sleeps.push(ms);
+      return Promise.resolve();
+    },
   };
   const ask = () =>
     askBaseline(deps, {
@@ -99,7 +104,7 @@ async function setup(script: ScriptStep[], provider: PlaceProvider = kyotoPlaces
       requesterId: trip.ownerId,
       request: SCENARIO.request,
     });
-  return { deps, trip, llm, lookups, drafts, ask, services };
+  return { deps, trip, llm, lookups, drafts, sleeps, ask, services };
 }
 
 /** The usable plan of an answer; a test that expects one fails here if there is none. */
@@ -229,12 +234,46 @@ describe('asking the baseline', () => {
     expect(await cut.ask()).toMatchObject({ status: 'cut_off', plan: null });
 
     await resetDatabase();
-    const failed = await setup([new LlmError('rate_limited', 'Groq is busy.')]);
+    const failed = await setup([new LlmError('auth', 'The key was refused.')]);
     expect(await failed.ask()).toMatchObject({
       status: 'model_failed',
-      problems: ['rate_limited: Groq is busy.'],
+      problems: ['auth: The key was refused.'],
+      errorKind: 'auth',
       usage: null,
     });
+  });
+
+  it('waits out a short rate limit and asks again, as the agent’s loop does', async () => {
+    const { ask, sleeps, llm } = await setup([
+      new LlmError('rate_limited', 'Slow down.', { retryAfterMs: 5_000 }),
+      // No wait given: the loop's default, 10 s.
+      new LlmError('rate_limited', 'Slow down.'),
+      reply({ cannotBeDone: true, summary: 'Over budget.', days: [] }),
+    ]);
+    const answer = await ask();
+    expect(answer).toMatchObject({ status: 'answered', errorKind: null, waitedMs: 15_000 });
+    expect(sleeps).toEqual([5_000, 10_000]);
+    expect(llm.requests).toHaveLength(3);
+  });
+
+  it('gives up on a long rate limit (the day’s quota) and says which kind of error', async () => {
+    const { ask, sleeps } = await setup([
+      new LlmError('rate_limited', 'Daily limit.', { retryAfterMs: 1_052_000 }),
+    ]);
+    expect(await ask()).toMatchObject({
+      status: 'model_failed',
+      errorKind: 'rate_limited',
+      waitedMs: 0,
+    });
+    expect(sleeps).toEqual([]);
+  });
+
+  it('stops waiting when the waits would pass the agent’s time limit', async () => {
+    // 65 s each, the longest the loop waits: 9 waits are 585 s; a 10th would pass 600 s.
+    const limit = () => new LlmError('rate_limited', 'Slow down.', { retryAfterMs: 65_000 });
+    const { ask, sleeps } = await setup(Array.from({ length: 10 }, limit));
+    expect(await ask()).toMatchObject({ status: 'model_failed', errorKind: 'rate_limited' });
+    expect(sleeps).toHaveLength(9);
   });
 });
 
