@@ -1452,6 +1452,45 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   forecast numbers as details, so the page words them. At most one open alert per item and
   reason (a partial unique index), so the job can run again without duplicates.
 
+### D77. Proposals and votes
+
+- **Routes:** `GET /trips/:id/proposals` (any member, newest first), `POST
+/proposals/:id/vote` with `{ optionId }` (any member, viewers included, as PLAN.md
+  section 11's roles say) and `POST /proposals/:id/close` (owner, D76). Each is in the
+  route access table: 401 without a session, 404 for a non-member, 403 for a role it does
+  not allow.
+- **Vote rules (PLAN.md section 14):** one vote per member per proposal; voting again
+  replaces it; after closing, 409 `PROPOSAL_CLOSED`. A vote locks the proposal's row, and
+  closing updates it only while it is open, so a vote either counts before the close or is
+  refused after it. An option of another proposal is 422 `OPTION_NOT_FOUND`. A member removed
+  between the route's check and the vote gets the non-member answer (404), not a database
+  error.
+- **Counted, never attributed.** Answers give each option's count and the reader's own
+  vote, never who chose what. Events carry only the proposal's ID. The agent sees counts and
+  results, no members. Friends may not want their choice known, and the group only needs the
+  count.
+- **Outcome:** worked out when read (D76): one top option is the winner, several share the top
+  count is a tie, no votes is "no votes". Closing never changes a plan's status.
+- **`proposal.closed` is an extra event,** not in PLAN.md section 11's list (like
+  `run.started`, D49): other members' screens need to see that the vote ended.
+- **The `propose_options` tool:** a question (up to 300 characters) and 2 to 4 options, each
+  with a label (up to 120, different from the others), optional details (up to 300) and an
+  optional `planVersion`. A named version must be this trip's, not replaced, and without
+  errors (PLAN.md section 8: a plan with errors cannot be proposed). A named draft becomes
+  `proposed`; an accepted plan stays accepted. Any refusal saves nothing.
+- **At most one question per run** (`maxCallsPerRun`), so a run cannot fill the Assistant tab
+  with votes. Not locked until the first save (D56): that lock's message is about travel times,
+  and an early question costs at most one reply.
+- **The agent sees the 3 newest votes** in the trip context, with each option's count and the
+  result in words ("Closed. The group chose: …"). The prompt asks it to follow a closed vote
+  and not to ask again while the same question is open.
+- **Cost per model call (measured in characters, not tokens):** the tool descriptions grew from
+  3,947 to 4,878 characters, and the system prompt from 3,074 to 3,502. Every call sends both.
+  Their effect on Groq's per-minute token limit (D59) is not measured: no real run has used
+  them yet.
+- **Limit:** the About page does not yet say that votes are counted, not attributed, or that
+  the model sees vote questions and counts. That comes with the web step.
+
 ## Provider rules applied
 
 Every service's documentation was read on 2026-12-13.

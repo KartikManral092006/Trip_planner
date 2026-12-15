@@ -4,6 +4,7 @@ import type { RoutingProvider } from '../../providers/routing.ts';
 import type { WeatherProvider } from '../../providers/weather.ts';
 import type { PlaceService } from '../../services/placeService.ts';
 import type { PlanService } from '../../services/planService.ts';
+import type { ProposalService } from '../../services/proposalService.ts';
 import type { LlmToolSpec } from '../llm.ts';
 import type { PlaceRefs } from '../placeRefs.ts';
 
@@ -24,6 +25,7 @@ export interface ToolContext {
   prisma: PrismaClient;
   placeService: Pick<PlaceService, 'searchPlaces'>;
   planService: Pick<PlanService, 'createDraftPlan' | 'getPlan'>;
+  proposalService: Pick<ProposalService, 'createProposal' | 'recentProposals'>;
   routing: RoutingProvider;
   weather: WeatherProvider;
   /** The run's short place IDs: the model never sees or sends a place's UUID (D61). */

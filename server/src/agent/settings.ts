@@ -21,10 +21,12 @@ export interface AgentSettings {
   maxToolCallsPerReply: number;
   /**
    * Valid calls per run, for tools that can reach a public service with a usage policy.
-   * search_places: Nominatim forbids systematic queries, so one run cannot sweep the 22
+   * search_places: Nominatim forbids systematic queries, so one run cannot sweep the 21
    * categories (D50); 5 also keeps replies for saving and fixing the plan (D56).
    * get_travel_time: the save report already lists every leg; this is for comparing walking
    * and driving on a few legs (D57).
+   * propose_options: one question to the group per run, so a run cannot fill the Assistant
+   * tab with votes (D77).
    */
   maxCallsPerRun: Readonly<Partial<Record<string, number>>>;
   /**
@@ -57,7 +59,7 @@ export const AGENT_SETTINGS: AgentSettings = {
   maxOutputTokensPerRun: 24_000,
   maxOutputTokensPerCall: 4_096,
   maxToolCallsPerReply: 4,
-  maxCallsPerRun: { search_places: 5, get_travel_time: 3 },
+  maxCallsPerRun: { search_places: 5, get_travel_time: 3, propose_options: 1 },
   lockedUntilSaved: { tools: ['get_travel_time', 'get_forecast'], unlockedBy: 'save_draft_plan' },
   toolsWhenRepliesLow: ['save_draft_plan', 'finish'],
   runsPerUserPerDay: 2,

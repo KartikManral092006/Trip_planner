@@ -69,6 +69,7 @@ const context = (): ToolContext => ({
   prisma: testPrisma(),
   placeService: services.placeService,
   planService: services.planService,
+  proposalService: services.proposalService,
   routing: estimateOnlyRouting,
   weather,
   placeRefs: refs,
@@ -110,6 +111,7 @@ describe('the tool list', () => {
       'get_travel_time',
       'get_forecast',
       'save_draft_plan',
+      'propose_options',
       'finish',
     ]);
   });
@@ -293,6 +295,60 @@ describe('get_trip_context', () => {
       ?.items[0]?.placeId;
     expect(refs.placeIdFor(shownId ?? '')).toBe(place(0).id);
     expect(JSON.stringify(trip.currentPlan)).not.toContain(place(0).id);
+  });
+});
+
+describe('get_trip_context: votes (D77)', () => {
+  it('shows the newest votes with counts and results, never who voted', async () => {
+    const ask = (question: string) =>
+      services.proposalService.createProposal(
+        tripId,
+        { question, options: [{ label: 'Gardens' }, { label: 'Museums' }] },
+        { createdByRunId: runId },
+      );
+    await ask('Oldest question?');
+    const tied = await ask('Second question?');
+    const decided = await ask('Third question?');
+    const open = await ask('Newest question?');
+    const vote = (proposal: typeof open, client: Client, index: number) =>
+      client
+        .post(`/api/proposals/${proposal.id}/vote`)
+        .send({ optionId: proposal.options[index]?.id });
+    expect((await vote(decided, owner, 1)).status).toBe(200);
+    expect((await vote(decided, editor, 1)).status).toBe(200);
+    expect((await vote(tied, owner, 0)).status).toBe(200);
+    expect((await vote(tied, editor, 1)).status).toBe(200);
+    expect((await vote(open, editor, 0)).status).toBe(200);
+    for (const proposal of [tied, decided]) {
+      expect((await owner.post(`/api/proposals/${proposal.id}/close`)).status).toBe(200);
+    }
+
+    const trip = await result('get_trip_context', {});
+
+    expect(trip.votes).toEqual([
+      {
+        question: 'Newest question?',
+        options: [
+          { label: 'Gardens', planVersion: null, votes: 1 },
+          { label: 'Museums', planVersion: null, votes: 0 },
+        ],
+        votesCast: 1,
+        members: 2,
+        result: 'Still open: these are the votes so far.',
+      },
+      expect.objectContaining({
+        question: 'Third question?',
+        result: 'Closed. The group chose: Museums.',
+      }),
+      expect.objectContaining({
+        question: 'Second question?',
+        result: 'Closed as a tie between: Gardens; Museums.',
+      }),
+    ]);
+    const shown = JSON.stringify(trip.votes);
+    expect(shown).not.toContain(ownerUser.id);
+    expect(shown).not.toContain('Owner');
+    expect(shown).not.toContain('Oldest question?');
   });
 });
 
@@ -532,6 +588,121 @@ describe('save_draft_plan', () => {
       },
     });
     expect(await testPrisma().plan.count({ where: { tripId } })).toBe(0);
+  });
+});
+
+describe('propose_options', () => {
+  /** A plan with one item on day 1: no errors. */
+  const validDraft = (index: number) => ({
+    days: [
+      {
+        dayNo: 1,
+        items: [{ placeId: place(index).id, start: '09:00', end: '10:00', outdoor: false }],
+      },
+    ],
+  });
+  /** Day 9 is outside the 4-day trip: an error. */
+  const invalidDraft = () => ({
+    days: [
+      {
+        dayNo: 9,
+        items: [{ placeId: place(2).id, start: '09:00', end: '10:00', outdoor: false }],
+      },
+    ],
+  });
+  const statusOf = async (versionNo: number) =>
+    (
+      await testPrisma().plan.findUniqueOrThrow({
+        where: { tripId_versionNo: { tripId, versionNo } },
+      })
+    ).status;
+
+  it('asks the group, numbers the options, and tells open pages', async () => {
+    const seen: unknown[] = [];
+    const unsubscribe = services.events.subscribe(tripId, (event) => seen.push(event));
+
+    const answer = await result('propose_options', {
+      question: 'Which first: temples or markets?',
+      options: [
+        { label: 'Temples first' },
+        { label: 'Markets first', details: 'Markets are busiest in the morning.' },
+      ],
+    });
+    unsubscribe();
+
+    expect(answer.options).toEqual([
+      { position: 1, label: 'Temples first', planVersion: null },
+      { position: 2, label: 'Markets first', planVersion: null },
+    ]);
+    const stored = await testPrisma().proposal.findFirstOrThrow({
+      include: { options: { orderBy: { position: 'asc' } } },
+    });
+    expect(stored).toMatchObject({ tripId, createdByRunId: runId, status: 'open' });
+    expect(stored.options[1]?.details).toEqual({ text: 'Markets are busiest in the morning.' });
+    expect(seen).toEqual([{ type: 'proposal.created', data: { proposalId: answer.proposalId } }]);
+  });
+
+  it('offers saved plans without errors, marking a draft as proposed but not an accepted plan', async () => {
+    const first = await services.planService.createDraftPlan(tripId, validDraft(0));
+    expect((await owner.post(`/api/plans/${first.id}/accept`)).status).toBe(200);
+    await services.planService.createDraftPlan(tripId, validDraft(1));
+
+    const answer = await result('propose_options', {
+      question: 'Keep the accepted plan or switch to version 2?',
+      options: [
+        { label: 'Keep version 1', planVersion: 1 },
+        { label: 'Switch to version 2', planVersion: 2 },
+      ],
+    });
+
+    expect(answer.options).toMatchObject([{ planVersion: 1 }, { planVersion: 2 }]);
+    expect(await statusOf(1)).toBe('accepted');
+    expect(await statusOf(2)).toBe('proposed');
+  });
+
+  it('refuses a plan with errors, a replaced plan or a missing version, and saves nothing', async () => {
+    const first = await services.planService.createDraftPlan(tripId, validDraft(0));
+    const second = await services.planService.createDraftPlan(tripId, validDraft(1));
+    expect((await owner.post(`/api/plans/${first.id}/accept`)).status).toBe(200);
+    expect((await owner.post(`/api/plans/${second.id}/accept`)).status).toBe(200);
+    await services.planService.createDraftPlan(tripId, invalidDraft());
+    await services.planService.createDraftPlan(tripId, validDraft(3));
+
+    for (const [planVersion, code] of [
+      [1, 'plan_not_proposable'],
+      [3, 'plan_has_errors'],
+      [7, 'plan_version_not_found'],
+    ] as const) {
+      const outcome = await run('propose_options', {
+        question: 'Which version?',
+        options: [
+          { label: 'Version 4', planVersion: 4 },
+          { label: 'The other one', planVersion },
+        ],
+      });
+      expect(outcome).toMatchObject({ ok: false, error: { code } });
+    }
+    expect(await testPrisma().proposal.count()).toBe(0);
+    // Refused as a whole: version 4 was not marked proposed by a failed attempt.
+    expect(await statusOf(4)).toBe('draft');
+  });
+
+  it('needs 2 to 4 options with different labels', async () => {
+    const options = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ label: `Option ${index + 1}` }));
+    expect(tool('propose_options').parse({ question: 'Q?', options: options(1) })).toMatchObject({
+      ok: false,
+    });
+    expect(tool('propose_options').parse({ question: 'Q?', options: options(5) })).toMatchObject({
+      ok: false,
+    });
+    expect(
+      await run('propose_options', {
+        question: 'Which day?',
+        options: [{ label: 'Day 1' }, { label: 'day 1 ' }],
+      }),
+    ).toMatchObject({ ok: false, error: { code: 'proposal_invalid' } });
+    expect(await testPrisma().proposal.count()).toBe(0);
   });
 });
 

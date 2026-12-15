@@ -26,7 +26,11 @@ export type TripEvent =
   | { type: 'run.started'; data: { runId: string } }
   | { type: 'plan.created'; data: { planId: string; versionNo: number; runId: string | null } }
   | { type: 'plan.accepted'; data: { planId: string; versionNo: number } }
-  | { type: 'member.joined'; data: { userId: string } };
+  | { type: 'member.joined'; data: { userId: string } }
+  // Votes are counted, never attributed: no event says who voted (D77).
+  | { type: 'proposal.created'; data: { proposalId: string } }
+  | { type: 'vote.cast'; data: { proposalId: string } }
+  | { type: 'proposal.closed'; data: { proposalId: string } };
 
 export type TripEventType = TripEvent['type'];
 

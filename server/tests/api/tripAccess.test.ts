@@ -34,15 +34,17 @@ interface Ids {
   planId: string;
   itemId: string;
   runId: string;
+  proposalId: string;
+  optionId: string;
 }
 
 interface TripRoute {
   method: Method;
   path: (tripId: string, ids: Ids) => string;
-  body?: object;
+  body?: object | ((ids: Ids) => object);
   allowed: readonly Role[];
-  /** What the URL names, when not the trip itself: a plan, plan item or agent run of it. */
-  names?: 'plan' | 'planItem' | 'run';
+  /** What the URL names, when not the trip itself: a plan, plan item, agent run or proposal. */
+  names?: 'plan' | 'planItem' | 'run' | 'proposal';
   /** A live event stream: it never ends, so an allowed request is read only until it starts. */
   stream?: true;
 }
@@ -52,6 +54,7 @@ const NOT_FOUND_CODE = {
   plan: 'PLAN_NOT_FOUND',
   planItem: 'PLAN_ITEM_NOT_FOUND',
   run: 'RUN_NOT_FOUND',
+  proposal: 'PROPOSAL_NOT_FOUND',
 };
 
 const ALL_ROLES: readonly Role[] = ['owner', 'editor', 'viewer'];
@@ -127,6 +130,21 @@ const TRIP_ROUTES: TripRoute[] = [
     names: 'run',
   },
   { method: 'get', path: (t) => `/api/trips/${t}/messages`, allowed: ALL_ROLES },
+  { method: 'get', path: (t) => `/api/trips/${t}/proposals`, allowed: ALL_ROLES },
+  // Every member votes, viewers included (D20); only the owner closes (D76).
+  {
+    method: 'post',
+    path: (_t, ids) => `/api/proposals/${ids.proposalId}/vote`,
+    body: (ids) => ({ optionId: ids.optionId }),
+    allowed: ALL_ROLES,
+    names: 'proposal',
+  },
+  {
+    method: 'post',
+    path: (_t, ids) => `/api/proposals/${ids.proposalId}/close`,
+    allowed: ['owner'],
+    names: 'proposal',
+  },
   { method: 'get', path: (t) => `/api/trips/${t}/events`, allowed: ALL_ROLES, stream: true },
 ];
 
@@ -136,6 +154,8 @@ const PLACEHOLDERS: Ids = {
   planId: ':planId',
   itemId: ':itemId',
   runId: ':runId',
+  proposalId: ':proposalId',
+  optionId: ':optionId',
 };
 
 const label = (route: TripRoute) =>
@@ -146,7 +166,8 @@ const label = (route: TripRoute) =>
 
 function send(agent: Client, route: TripRoute, ids: Ids) {
   const req = agent[route.method](route.path(ids.tripId, ids));
-  return route.body ? req.send(route.body) : req;
+  if (route.body === undefined) return req;
+  return req.send(typeof route.body === 'function' ? route.body(ids) : route.body);
 }
 
 /** Opens a stream route, reads its first chunk and hangs up: it would never end by itself. */
@@ -168,6 +189,7 @@ function withNamedId(route: TripRoute, base: Ids, id: string): Ids {
   if (route.names === 'plan') return { ...base, planId: id };
   if (route.names === 'planItem') return { ...base, itemId: id };
   if (route.names === 'run') return { ...base, runId: id };
+  if (route.names === 'proposal') return { ...base, proposalId: id };
   return { ...base, tripId: id };
 }
 
@@ -182,6 +204,7 @@ const snapshot = () =>
       plans: { include: { items: true, legs: true } },
       agentRuns: { include: { steps: true } },
       messages: true,
+      proposals: { include: { options: true, votes: true } },
     },
   });
 
@@ -223,7 +246,20 @@ beforeEach(async () => {
       finishedAt: new Date(),
     },
   });
-  ids = { tripId, ownerId: owner.user.id, planId: plan.id, itemId, runId: run.id };
+  const proposal = await services.proposalService.createProposal(
+    tripId,
+    { question: 'Which day?', options: [{ label: 'Day 1' }, { label: 'Day 2' }] },
+    { createdByRunId: null },
+  );
+  ids = {
+    tripId,
+    ownerId: owner.user.id,
+    planId: plan.id,
+    itemId,
+    runId: run.id,
+    proposalId: proposal.id,
+    optionId: proposal.options[0]?.id ?? '',
+  };
 });
 // Runs started by allowed roles must end before the next test empties the tables.
 afterEach(() => services.agentRunner.idle());
@@ -273,7 +309,7 @@ describe.each(TRIP_ROUTES.map((route) => [label(route), route] as const))('%s', 
   }
 });
 
-// PLAN.md section 11's trip routes, plus the forecast route the Plan tab needs (D70).
+// PLAN.md section 11's trip routes built so far, plus the forecast route (D70).
 it('covers every trip route built so far', () => {
   expect(TRIP_ROUTES.map(label).sort()).toEqual(
     [
@@ -289,11 +325,14 @@ it('covers every trip route built so far', () => {
       'GET /trips/:tripId/messages',
       'GET /trips/:tripId/places/search',
       'GET /trips/:tripId/plans',
+      'GET /trips/:tripId/proposals',
       'PATCH /plan-items/:itemId',
       'PATCH /trips/:tripId',
       'PATCH /trips/:tripId/members/me',
       'POST /agent/runs/:runId/stop',
       'POST /plans/:planId/accept',
+      'POST /proposals/:proposalId/close',
+      'POST /proposals/:proposalId/vote',
       'POST /trips/:tripId/agent/runs',
       'POST /trips/:tripId/invites',
       'PUT /trips/:tripId/category-budgets',

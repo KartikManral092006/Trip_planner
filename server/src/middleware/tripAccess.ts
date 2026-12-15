@@ -6,6 +6,7 @@ import {
   forbidden,
   planItemNotFound,
   planNotFound,
+  proposalNotFound,
   runNotFound,
   tripNotFound,
   unauthenticated,
@@ -48,6 +49,12 @@ const SCOPES = {
     tripIdOf: async (prisma: PrismaClient, id: string) =>
       (await prisma.agentRun.findUnique({ where: { id }, select: { tripId: true } }))?.tripId,
   },
+  proposal: {
+    param: 'proposalId',
+    notFound: proposalNotFound,
+    tripIdOf: async (prisma: PrismaClient, id: string) =>
+      (await prisma.proposal.findUnique({ where: { id }, select: { tripId: true } }))?.tripId,
+  },
 } satisfies Record<
   string,
   {
@@ -62,8 +69,8 @@ export type AccessScope = keyof typeof SCOPES;
 /**
  * Checks, on the server, that the signed-in user is a member of the trip the URL points
  * at and that their role is allowed. Every trip route uses it (PLAN.md rule 15). The URL
- * names the trip (`:tripId`), or a plan (`:planId`), plan item (`:itemId`) or agent run
- * (`:runId`) of it.
+ * names the trip (`:tripId`), or a plan (`:planId`), plan item (`:itemId`), agent run
+ * (`:runId`) or proposal (`:proposalId`) of it.
  *
  * - Not a member, or the trip, plan or item does not exist: 404 (the same answer, so
  *   IDs cannot be probed).

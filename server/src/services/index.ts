@@ -15,6 +15,7 @@ import { createMemberService } from './memberService.ts';
 import { createMessageService } from './messageService.ts';
 import { createPlaceService } from './placeService.ts';
 import { createPlanService } from './planService.ts';
+import { createProposalService } from './proposalService.ts';
 import { createTripService } from './tripService.ts';
 
 /*
@@ -42,6 +43,7 @@ export function createServices(deps: {
     weather: weatherProvider,
     events,
   });
+  const proposalService = createProposalService({ prisma, events });
   return {
     events,
     authService: createAuthService({ prisma }),
@@ -51,6 +53,7 @@ export function createServices(deps: {
     budgetService: createBudgetService({ prisma }),
     placeService,
     planService,
+    proposalService,
     forecastService: createForecastService({ prisma, weather: weatherProvider }),
     messageService: createMessageService({ prisma }),
     agentRunner: createAgentRunner({
@@ -58,6 +61,7 @@ export function createServices(deps: {
       llm: deps.llm,
       placeService,
       planService,
+      proposalService,
       routing: routingProvider,
       weather: weatherProvider,
       events,

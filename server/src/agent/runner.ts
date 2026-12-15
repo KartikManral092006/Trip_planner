@@ -8,6 +8,7 @@ import type { RoutingProvider } from '../providers/routing.ts';
 import type { WeatherProvider } from '../providers/weather.ts';
 import type { PlaceService } from '../services/placeService.ts';
 import type { PlanService } from '../services/planService.ts';
+import type { ProposalService } from '../services/proposalService.ts';
 import { buildTripContext } from './context.ts';
 import { createPlaceRefs } from './placeRefs.ts';
 import type { LlmClient } from './llm.ts';
@@ -167,6 +168,7 @@ export interface AgentRunnerDeps {
   llm: LlmClient | null;
   placeService: Pick<PlaceService, 'searchPlaces'>;
   planService: Pick<PlanService, 'createDraftPlan' | 'getPlan'>;
+  proposalService: Pick<ProposalService, 'createProposal' | 'recentProposals'>;
   routing: RoutingProvider;
   weather: WeatherProvider;
   events: Pick<EventBus, 'publish'>;
@@ -306,6 +308,7 @@ export function createAgentRunner(deps: AgentRunnerDeps) {
       const { context, labels } = await buildTripContext(
         prisma,
         deps.planService,
+        deps.proposalService,
         run.tripId,
         today,
         placeRefs,
@@ -322,6 +325,7 @@ export function createAgentRunner(deps: AgentRunnerDeps) {
           prisma,
           placeService: deps.placeService,
           planService: deps.planService,
+          proposalService: deps.proposalService,
           routing: deps.routing,
           weather: deps.weather,
           placeRefs,

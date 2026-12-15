@@ -5,6 +5,7 @@ import { computeTotals, fromMinorUnits, toMinorUnits } from '../planning/budget.
 import { VALIDATION_SETTINGS } from '../planning/settings.ts';
 import { dateOfDay, groupPace } from '../planning/validator.ts';
 import type { PlanService, PlanView } from '../services/planService.ts';
+import type { ProposalService, ProposalView } from '../services/proposalService.ts';
 import type { PlaceRefs } from './placeRefs.ts';
 import { cleanLine } from './prompt.ts';
 
@@ -50,9 +51,42 @@ function planForAgent(plan: PlanView, placeRefs: PlaceRefs) {
   };
 }
 
+/** How many of the newest votes the agent sees: enough to follow up, few enough to stay short. */
+export const PROPOSALS_IN_CONTEXT = 3;
+
+/**
+ * A vote as the agent sees it: the counts and, once closed, the result in words. Never who
+ * voted for what (D77). The question and labels were the agent's own, but are cleaned like
+ * any stored text.
+ */
+function proposalForAgent(proposal: ProposalView) {
+  const label = (optionId: string) =>
+    cleanLine(proposal.options.find((option) => option.id === optionId)?.label ?? '', 120);
+  const { outcome } = proposal;
+  return {
+    question: cleanLine(proposal.question, 300),
+    options: proposal.options.map((option) => ({
+      label: cleanLine(option.label, 120),
+      planVersion: option.plan?.versionNo ?? null,
+      votes: option.votes,
+    })),
+    votesCast: proposal.votesCast,
+    members: proposal.memberCount,
+    result:
+      outcome === null
+        ? 'Still open: these are the votes so far.'
+        : outcome.kind === 'winner'
+          ? `Closed. The group chose: ${label(outcome.optionId)}.`
+          : outcome.kind === 'tie'
+            ? `Closed as a tie between: ${outcome.optionIds.map(label).join('; ')}.`
+            : 'Closed with no votes.',
+  };
+}
+
 export async function buildTripContext(
   prisma: PrismaClient,
   planService: Pick<PlanService, 'getPlan'>,
+  proposalService: Pick<ProposalService, 'recentProposals'>,
   tripId: string,
   today: Date,
   placeRefs: PlaceRefs,
@@ -140,6 +174,10 @@ export async function buildTripContext(
       note: 'Members enter item costs themselves; you cannot.',
     },
     currentPlan: current ? planForAgent(await planService.getPlan(current.id), placeRefs) : null,
+    // Newest first.
+    votes: (await proposalService.recentProposals(tripId, PROPOSALS_IN_CONTEXT)).map(
+      proposalForAgent,
+    ),
   };
   return { context, labels };
 }

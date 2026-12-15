@@ -29,3 +29,4 @@ export const planNotFound = () => new AppError(404, 'PLAN_NOT_FOUND', 'Plan not 
 export const planItemNotFound = () =>
   new AppError(404, 'PLAN_ITEM_NOT_FOUND', 'Plan item not found.');
 export const runNotFound = () => new AppError(404, 'RUN_NOT_FOUND', 'Assistant run not found.');
+export const proposalNotFound = () => new AppError(404, 'PROPOSAL_NOT_FOUND', 'Vote not found.');

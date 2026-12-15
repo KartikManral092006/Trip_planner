@@ -380,6 +380,10 @@ describe('tool calls the model gets wrong', () => {
     expect(limit).toBeLessThan(PLACE_CATEGORIES.length / 2);
   });
 
+  it('asks the group at most one question per run (D77)', () => {
+    expect(AGENT_SETTINGS.maxCallsPerRun.propose_options).toBe(1);
+  });
+
   it('ends at finish, answering later calls in the same reply without running them', async () => {
     const { steps, run } = setup([
       {
