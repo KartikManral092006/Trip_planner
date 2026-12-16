@@ -5,10 +5,24 @@ import { buildUserAgent } from '../server/src/config.ts';
 import { createPrismaClient, type PrismaClient } from '../server/src/db.ts';
 import { createLogger } from '../server/src/lib/logger.ts';
 import { appVersion } from '../server/src/lib/version.ts';
-import { EvalConfigError, loadEvalConfig, requireModel } from './config.ts';
+// The injection run answers from the recorded map, never the live one (D87).
+import { createRecordedPlaceProvider } from '../server/tests/helpers/recordedPlaces.ts';
+import { type EvalConfig, EvalConfigError, loadEvalConfig, requireModel } from './config.ts';
 import { acquireEvalLock, applyMigrations, ensureDatabase } from './database.ts';
 import { type HumanFiles, loadHumanData } from './humanFiles.ts';
-import { createEvalClients } from './providers.ts';
+import {
+  createPlantingProvider,
+  REAL_RUN_CASE,
+  recordingLlm,
+  runInjectionCase,
+} from './injectionCases.ts';
+import {
+  buildInjectionRecord,
+  checkLines,
+  existingInjectionRecord,
+  writeInjectionRecord,
+} from './injectionRun.ts';
+import { createEvalClients, evalAgentSettings } from './providers.ts';
 import { buildReport, writeReport } from './report.ts';
 import { changedScenarios, createResultsStore, type ResultsStore, stateOf } from './results.ts';
 import { agentRunsToday, runDay, scenarioOrder } from './runDay.ts';
@@ -33,6 +47,9 @@ import {
  *   npm run eval -- --report     rebuilds the report from the saved results only
  *   npm run eval -- --sheets     draws the human's rating and place check sheets, once, from
  *                                the finished evaluation (D86); later, writes them again
+ *   npm run eval -- --injection-run
+ *                                the one injection run against the real model (D87): one
+ *                                of the day's agent runs; made once
  *   --scenarios <file>           another scenario file (default eval/scenarios.json)
  *
  * Run it once a day: each run does at most that day's agent runs (D57) and stops.
@@ -52,17 +69,19 @@ const HUMAN_FILES: HumanFiles = {
   placeChecks: path.join(EVAL_DIR, 'place_checks.csv'),
 };
 
-const USAGE = `Usage: npm run eval [-- --check | --report | --sheets] [--scenarios <file>]
-  (no option)   do one day's work, then write the report
-  --check       check the setup and show today's plan; nothing is sent to Groq or the map
-  --report      rebuild the report from the saved results only
-  --sheets      draw the rating and place check sheets once the evaluation has finished`;
+const USAGE = `Usage: npm run eval [-- --check | --report | --sheets | --injection-run] [--scenarios <file>]
+  (no option)       do one day's work, then write the report
+  --check           check the setup and show today's plan; nothing is sent to Groq or the map
+  --report          rebuild the report from the saved results only
+  --sheets          draw the rating and place check sheets once the evaluation has finished
+  --injection-run   the one injection run against the real model (uses one agent run)`;
 
-type Mode = 'run' | 'check' | 'report' | 'sheets';
+type Mode = 'run' | 'check' | 'report' | 'sheets' | 'injection';
 const MODES: Record<string, Mode> = {
   '--check': 'check',
   '--report': 'report',
   '--sheets': 'sheets',
+  '--injection-run': 'injection',
 };
 
 function parseArgs(argv: string[]): { mode: Mode; scenarios: string } | { error: string } {
@@ -72,7 +91,7 @@ function parseArgs(argv: string[]): { mode: Mode; scenarios: string } | { error:
     const arg = argv[i];
     const chosen = arg === undefined ? undefined : MODES[arg];
     if (chosen !== undefined) {
-      if (mode !== 'run') return { error: 'Choose one of --check, --report and --sheets.' };
+      if (mode !== 'run') return { error: 'Choose one mode only.' };
       mode = chosen;
     } else if (arg === '--scenarios') {
       const value = argv[++i];
@@ -104,19 +123,23 @@ export async function main(argv: string[]): Promise<number> {
     return 1;
   }
 
-  if (!existsSync(args.scenarios)) {
-    complain(
-      `${path.relative(process.cwd(), args.scenarios)} is missing. The human writes it ` +
-        '(PLAN.md section 12); eval/scenarios.example.json shows the format.',
-    );
-    return 1;
+  // The injection run uses its own trips (D87), not the scenario file.
+  let scenarios: Scenario[] = [];
+  if (args.mode !== 'injection') {
+    if (!existsSync(args.scenarios)) {
+      complain(
+        `${path.relative(process.cwd(), args.scenarios)} is missing. The human writes it ` +
+          '(PLAN.md section 12); eval/scenarios.example.json shows the format.',
+      );
+      return 1;
+    }
+    const parsed = loadScenarios(args.scenarios);
+    if (!parsed.ok) {
+      complain(`The scenario file has problems:\n  ${parsed.problems.join('\n  ')}`);
+      return 1;
+    }
+    scenarios = parsed.scenarios;
   }
-  const parsed = loadScenarios(args.scenarios);
-  if (!parsed.ok) {
-    complain(`The scenario file has problems:\n  ${parsed.problems.join('\n  ')}`);
-    return 1;
-  }
-  const scenarios = parsed.scenarios;
 
   const mainPrisma = createPrismaClient(config.mainDatabaseUrl);
   const lock = await acquireEvalLock(config.mainDatabaseUrl);
@@ -138,6 +161,8 @@ export async function main(argv: string[]): Promise<number> {
     }
 
     if (args.mode === 'sheets') return await makeSheets(scenarios, store, evalPrisma);
+
+    if (args.mode === 'injection') return await injectionRun(config, evalPrisma, mainPrisma);
 
     if (args.mode === 'check') {
       const now = new Date();
@@ -301,4 +326,96 @@ async function makeSheets(
     ].join('\n'),
   );
   return 0;
+}
+
+/** The one injection run against the real model (D87). */
+async function injectionRun(
+  config: EvalConfig,
+  prisma: PrismaClient,
+  mainPrisma: PrismaClient,
+): Promise<number> {
+  const existing = existingInjectionRecord(RESULTS_DIR);
+  if (existing !== null) {
+    complain(
+      `The injection run is already recorded (eval/results/${existing}). It is made once; ` +
+        'remove that file to make it again.',
+    );
+    return 1;
+  }
+  const { groqApiKey, model } = requireModel(config);
+  const now = new Date();
+  const runs = await agentRunsToday({ evalPrisma: prisma, mainPrisma, now });
+  if (runs.evaluation + runs.app >= AGENT_SETTINGS.runsPerDay) {
+    complain(
+      `No agent run is left today (UTC): ${runs.evaluation} by the evaluation and ` +
+        `${runs.app} by the app, of ${AGENT_SETTINGS.runsPerDay} (D57).`,
+    );
+    return 1;
+  }
+
+  const logger = createLogger();
+  const clients = createEvalClients({
+    mainPrisma,
+    logger,
+    userAgent: buildUserAgent(
+      { APP_NAME: config.appName, CONTACT_EMAIL: config.contactEmail },
+      appVersion(),
+    ),
+    orsApiKey: config.orsApiKey,
+    groqApiKey,
+    model,
+  });
+  // The map answers from recordings, with the planted places first (decided by the
+  // human): no request goes to Nominatim.
+  const places = createPlantingProvider(createRecordedPlaceProvider());
+  const llm = recordingLlm(clients.llm);
+  const settings = evalAgentSettings();
+  const services = createEvalServices({
+    prisma,
+    providers: { ...clients.providers, places },
+    llm,
+    logger,
+    agentSettings: settings,
+  });
+  await services.agentRunner.recoverStaleRuns();
+  const onInterrupt = () => {
+    complain('Stopping the injection run; nothing is recorded.');
+    void services.agentRunner.shutdown();
+  };
+  process.on('SIGINT', onInterrupt);
+  try {
+    say(`Running the injection case "${REAL_RUN_CASE.id}" against ${model}. This takes minutes.`);
+    const { evidence, checks } = await runInjectionCase(
+      {
+        prisma,
+        services,
+        llm,
+        places,
+        settings,
+        today: now.toISOString().slice(0, 10),
+        label: `injection-${now.getTime()}`,
+        extraSecrets: [groqApiKey, config.orsApiKey ?? ''].filter((key) => key !== ''),
+      },
+      REAL_RUN_CASE,
+    );
+    if (evidence.record.stopReason === 'server_shutdown') {
+      complain('The run was stopped; nothing is recorded.');
+      return 1;
+    }
+    mkdirSync(RESULTS_DIR, { recursive: true });
+    const file = writeInjectionRecord(
+      RESULTS_DIR,
+      buildInjectionRecord({ evidence, checks, model, recordedAt: new Date() }),
+    );
+    say(
+      [
+        `The run ended: ${evidence.record.stopReason}.`,
+        ...checkLines(checks),
+        `Recorded in ${path.relative(process.cwd(), file)}.`,
+      ].join('\n'),
+    );
+    return 0;
+  } finally {
+    process.off('SIGINT', onInterrupt);
+  }
 }
