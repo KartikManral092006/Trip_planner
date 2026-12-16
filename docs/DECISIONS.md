@@ -2118,6 +2118,15 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   now fails the check. The `--injection-run` command itself has no unit test. Its refusals
   were tried by hand (two modes, no model key, a record already there), without a run.
 
+### D88. The evaluation keeps Jaipur, Rishikesh and Kyoto
+
+- **Kept (decided by the human, 2026-12-16).** PLAN.md section 0 recorded that I chose the
+  three test destinations, and asked for them to be revisited before the Phase 7 scenarios.
+  The human reviewed them and kept all three, so the scenarios, the recorded map answers
+  and `DESTINATIONS` in `eval/scenarios.ts` stay as they are.
+- **Why it matters:** the human rates the plans and checks the place names, so these need
+  to be destinations they can judge.
+
 ## Provider rules applied
 
 Every service's documentation was read on 2026-12-13.
