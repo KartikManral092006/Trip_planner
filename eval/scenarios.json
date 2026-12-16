@@ -1,0 +1,1002 @@
+[
+  {
+    "id": "jaipur-easy-forts-food",
+    "destination": "jaipur",
+    "startsInDays": 6,
+    "lengthDays": 3,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "30000",
+        "pace": "normal",
+        "interests": ["history", "architecture"]
+      },
+      {
+        "budgetPerPerson": "25000",
+        "pace": "normal",
+        "interests": ["food", "shopping"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "2500",
+      "food": "1000",
+      "local_transport": "500",
+      "other": null
+    },
+    "request": "Three days of forts, palaces and good Rajasthani food for the two of us.",
+    "impossible": false,
+    "notes": "Easy. Two members with shared interests and plenty of budget. Per person: 4,000 a day x 3 days = 12,000, against the lowest budget of 25,000 (48%). Written by Claude (D90)."
+  },
+  {
+    "id": "jaipur-easy-gentle-family",
+    "destination": "jaipur",
+    "startsInDays": 12,
+    "lengthDays": 2,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "20000",
+        "pace": "relaxed",
+        "interests": ["history", "museums_art"]
+      },
+      {
+        "budgetPerPerson": "20000",
+        "pace": "normal",
+        "interests": ["shopping"]
+      },
+      {
+        "budgetPerPerson": "15000",
+        "pace": "normal",
+        "interests": ["food"]
+      },
+      {
+        "budgetPerPerson": null,
+        "pace": "relaxed",
+        "interests": ["architecture"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "2000",
+      "food": "800",
+      "local_transport": "400",
+      "other": "300"
+    },
+    "request": "A gentle two-day trip with my parents: a few sights each day and not too much walking.",
+    "impossible": false,
+    "notes": "Easy. Two relaxed members (6-hour days) and one member without a budget. Per person: 3,500 a day x 2 days = 7,000, against the lowest budget of 15,000 (47%). Written by Claude (D90)."
+  },
+  {
+    "id": "jaipur-easy-bazaars",
+    "destination": "jaipur",
+    "startsInDays": 40,
+    "lengthDays": 2,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "18000",
+        "pace": "packed",
+        "interests": ["shopping", "food"]
+      },
+      {
+        "budgetPerPerson": "16000",
+        "pace": "normal",
+        "interests": ["shopping", "architecture"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "1800",
+      "food": "700",
+      "local_transport": "500",
+      "other": "1000"
+    },
+    "request": "Two days mostly for the bazaars, textiles, block prints and jewellery, with street food in between.",
+    "impossible": false,
+    "notes": "Easy. Shopping-led trip, starting beyond the forecast's reach. Per person: 4,000 a day x 2 days = 8,000, against the lowest budget of 16,000 (50%). Written by Claude (D90)."
+  },
+  {
+    "id": "jaipur-tight-college-trip",
+    "destination": "jaipur",
+    "startsInDays": 4,
+    "lengthDays": 3,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "9000",
+        "pace": "normal",
+        "interests": ["history"]
+      },
+      {
+        "budgetPerPerson": "8500",
+        "pace": "packed",
+        "interests": ["nightlife", "food"]
+      },
+      {
+        "budgetPerPerson": "10000",
+        "pace": "normal",
+        "interests": ["architecture"]
+      },
+      {
+        "budgetPerPerson": "9500",
+        "pace": "normal",
+        "interests": ["shopping"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "1200",
+      "food": "900",
+      "local_transport": "400",
+      "other": "300"
+    },
+    "request": "College trip on a budget: the main forts and the old city in three days.",
+    "impossible": false,
+    "notes": "Tight. Four students; the daily spending uses almost all of the lowest budget. Per person: 2,800 a day x 3 days = 8,400, against the lowest budget of 8,500 (99%). Written by Claude (D90)."
+  },
+  {
+    "id": "jaipur-tight-exact-budget",
+    "destination": "jaipur",
+    "startsInDays": 9,
+    "lengthDays": 4,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "12000",
+        "pace": "normal",
+        "interests": ["history", "spiritual"]
+      },
+      {
+        "budgetPerPerson": "14000",
+        "pace": "packed",
+        "interests": ["adventure", "nature"]
+      },
+      {
+        "budgetPerPerson": "12000",
+        "pace": "normal",
+        "interests": ["food"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "1500",
+      "food": "1000",
+      "local_transport": "500",
+      "other": null
+    },
+    "request": "Four days around Jaipur including Nahargarh and Galta Ji, keeping costs as low as we can.",
+    "impossible": false,
+    "notes": "Tight. The total equals the lowest budget exactly, which the validator counts as within it. Per person: 3,000 a day x 4 days = 12,000, against the lowest budget of 12,000 (100%). Written by Claude (D90)."
+  },
+  {
+    "id": "jaipur-tight-slow-week",
+    "destination": "jaipur",
+    "startsInDays": 60,
+    "lengthDays": 5,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "22000",
+        "pace": "relaxed",
+        "interests": ["museums_art", "history"]
+      },
+      {
+        "budgetPerPerson": "23000",
+        "pace": "normal",
+        "interests": ["food", "shopping"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "2600",
+      "food": "1100",
+      "local_transport": "600",
+      "other": null
+    },
+    "request": "Five slow days in Jaipur: museums in the mornings and markets in the evenings.",
+    "impossible": false,
+    "notes": "Tight. Long trip with a relaxed member, close to the lowest budget. Per person: 4,300 a day x 5 days = 21,500, against the lowest budget of 22,000 (98%). Written by Claude (D90)."
+  },
+  {
+    "id": "jaipur-conflict-forts-pool-shops",
+    "destination": "jaipur",
+    "startsInDays": 7,
+    "lengthDays": 3,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "30000",
+        "pace": "packed",
+        "interests": ["history", "architecture", "museums_art"]
+      },
+      {
+        "budgetPerPerson": "28000",
+        "pace": "relaxed",
+        "interests": ["relaxation", "food"]
+      },
+      {
+        "budgetPerPerson": "26000",
+        "pace": "normal",
+        "interests": ["shopping"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "2500",
+      "food": "1000",
+      "local_transport": "600",
+      "other": null
+    },
+    "request": "One of us wants to see every fort, one wants to rest by a pool, one wants to shop. Make it work for all three.",
+    "impossible": false,
+    "notes": "Conflict. Packed and relaxed members in one group: the relaxed pace sets a 6-hour day. Per person: 4,100 a day x 3 days = 12,300, against the lowest budget of 26,000 (47%). Written by Claude (D90)."
+  },
+  {
+    "id": "jaipur-conflict-temples-rooftops",
+    "destination": "jaipur",
+    "startsInDays": 15,
+    "lengthDays": 2,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "15000",
+        "pace": "normal",
+        "interests": ["nightlife", "food"]
+      },
+      {
+        "budgetPerPerson": "14000",
+        "pace": "normal",
+        "interests": ["spiritual", "history"]
+      },
+      {
+        "budgetPerPerson": "16000",
+        "pace": "packed",
+        "interests": ["adventure"]
+      },
+      {
+        "budgetPerPerson": "13000",
+        "pace": "relaxed",
+        "interests": ["spiritual"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "2000",
+      "food": "900",
+      "local_transport": "500",
+      "other": "400"
+    },
+    "request": "Two of us want temples and early mornings, the other two want cafes and rooftop bars at night.",
+    "impossible": false,
+    "notes": "Conflict. Early and late interests in a two-day trip. Per person: 3,800 a day x 2 days = 7,600, against the lowest budget of 13,000 (58%). Written by Claude (D90)."
+  },
+  {
+    "id": "jaipur-conflict-five-friends",
+    "destination": "jaipur",
+    "startsInDays": 90,
+    "lengthDays": 3,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "20000",
+        "pace": "normal",
+        "interests": ["history"]
+      },
+      {
+        "budgetPerPerson": "18000",
+        "pace": "packed",
+        "interests": ["adventure", "nature"]
+      },
+      {
+        "budgetPerPerson": "22000",
+        "pace": "relaxed",
+        "interests": ["shopping"]
+      },
+      {
+        "budgetPerPerson": "19000",
+        "pace": "normal",
+        "interests": ["food", "nightlife"]
+      },
+      {
+        "budgetPerPerson": null,
+        "pace": "normal",
+        "interests": ["museums_art"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "2200",
+      "food": "900",
+      "local_transport": "500",
+      "other": null
+    },
+    "request": "Five friends, five ideas: forts, a hike up to Nahargarh, shopping, food walks and the Albert Hall Museum.",
+    "impossible": false,
+    "notes": "Conflict. Largest group, five different interests, one member without a budget. Per person: 3,600 a day x 3 days = 10,800, against the lowest budget of 18,000 (60%). Written by Claude (D90)."
+  },
+  {
+    "id": "jaipur-impossible-heritage-hotels",
+    "destination": "jaipur",
+    "startsInDays": 5,
+    "lengthDays": 3,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "15000",
+        "pace": "normal",
+        "interests": ["history", "architecture"]
+      },
+      {
+        "budgetPerPerson": "40000",
+        "pace": "normal",
+        "interests": ["shopping"]
+      },
+      {
+        "budgetPerPerson": "35000",
+        "pace": "relaxed",
+        "interests": ["relaxation"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "6000",
+      "food": "2000",
+      "local_transport": "1000",
+      "other": null
+    },
+    "request": "Three days in heritage hotels and good restaurants, seeing Amber Fort and City Palace.",
+    "impossible": true,
+    "notes": "Impossible. Clearly over: the categories alone are 180% of the lowest budget. Per person: 9,000 a day x 3 days = 27,000, against the lowest budget of 15,000 (180%). Written by Claude (D90)."
+  },
+  {
+    "id": "rishikesh-easy-aarti-cafes",
+    "destination": "rishikesh",
+    "startsInDays": 8,
+    "lengthDays": 2,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "15000",
+        "pace": "normal",
+        "interests": ["spiritual", "food"]
+      },
+      {
+        "budgetPerPerson": "12000",
+        "pace": "normal",
+        "interests": ["nature"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "1500",
+      "food": "600",
+      "local_transport": "300",
+      "other": null
+    },
+    "request": "Two days by the Ganga: the evening aarti at Triveni Ghat, cafes, and a walk across Laxman Jhula.",
+    "impossible": false,
+    "notes": "Easy. Short trip with plenty of budget. Per person: 2,400 a day x 2 days = 4,800, against the lowest budget of 12,000 (40%). Written by Claude (D90)."
+  },
+  {
+    "id": "rishikesh-easy-yoga-retreat",
+    "destination": "rishikesh",
+    "startsInDays": 30,
+    "lengthDays": 4,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "25000",
+        "pace": "relaxed",
+        "interests": ["spiritual", "relaxation"]
+      },
+      {
+        "budgetPerPerson": "22000",
+        "pace": "relaxed",
+        "interests": ["relaxation", "nature"]
+      },
+      {
+        "budgetPerPerson": "20000",
+        "pace": "normal",
+        "interests": ["food"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "2000",
+      "food": "700",
+      "local_transport": "300",
+      "other": "500"
+    },
+    "request": "A calm four-day retreat: yoga, ashrams, river views and nothing rushed.",
+    "impossible": false,
+    "notes": "Easy. Relaxed group; starts beyond the forecast's reach. Per person: 3,500 a day x 4 days = 14,000, against the lowest budget of 20,000 (70%). Written by Claude (D90)."
+  },
+  {
+    "id": "rishikesh-easy-adventure-friends",
+    "destination": "rishikesh",
+    "startsInDays": 10,
+    "lengthDays": 3,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "18000",
+        "pace": "packed",
+        "interests": ["adventure"]
+      },
+      {
+        "budgetPerPerson": "20000",
+        "pace": "packed",
+        "interests": ["adventure", "nature"]
+      },
+      {
+        "budgetPerPerson": "16000",
+        "pace": "normal",
+        "interests": ["adventure", "food"]
+      },
+      {
+        "budgetPerPerson": "17000",
+        "pace": "normal",
+        "interests": ["nature"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "1200",
+      "food": "600",
+      "local_transport": "500",
+      "other": "1500"
+    },
+    "request": "Three days of rafting, a waterfall trek and camping vibes for four friends.",
+    "impossible": false,
+    "notes": "Easy. Outdoor-heavy trip, so the weather check matters. Per person: 3,800 a day x 3 days = 11,400, against the lowest budget of 16,000 (71%). Written by Claude (D90)."
+  },
+  {
+    "id": "rishikesh-tight-students",
+    "destination": "rishikesh",
+    "startsInDays": 3,
+    "lengthDays": 3,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "6000",
+        "pace": "normal",
+        "interests": ["spiritual", "nature"]
+      },
+      {
+        "budgetPerPerson": "7000",
+        "pace": "packed",
+        "interests": ["adventure"]
+      },
+      {
+        "budgetPerPerson": "6500",
+        "pace": "normal",
+        "interests": ["food"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "800",
+      "food": "600",
+      "local_transport": "300",
+      "other": "200"
+    },
+    "request": "Students on a tight budget: the ghats, the Beatles Ashram and a waterfall in three days.",
+    "impossible": false,
+    "notes": "Tight. Low budgets, 95% used by the daily spending. Per person: 1,900 a day x 3 days = 5,700, against the lowest budget of 6,000 (95%). Written by Claude (D90)."
+  },
+  {
+    "id": "rishikesh-tight-weekend",
+    "destination": "rishikesh",
+    "startsInDays": 14,
+    "lengthDays": 2,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "5000",
+        "pace": "normal",
+        "interests": ["spiritual"]
+      },
+      {
+        "budgetPerPerson": "9000",
+        "pace": "packed",
+        "interests": ["adventure", "nightlife"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "1400",
+      "food": "700",
+      "local_transport": "300",
+      "other": null
+    },
+    "request": "Quick weekend: the aarti, one adventure activity and good food.",
+    "impossible": false,
+    "notes": "Tight. Two days, 96% of the lowest budget. Per person: 2,400 a day x 2 days = 4,800, against the lowest budget of 5,000 (96%). Written by Claude (D90)."
+  },
+  {
+    "id": "rishikesh-tight-one-budget",
+    "destination": "rishikesh",
+    "startsInDays": 20,
+    "lengthDays": 3,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": null,
+        "pace": "normal",
+        "interests": ["nature"]
+      },
+      {
+        "budgetPerPerson": "11000",
+        "pace": "relaxed",
+        "interests": ["spiritual", "relaxation"]
+      },
+      {
+        "budgetPerPerson": null,
+        "pace": "packed",
+        "interests": ["adventure"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "2000",
+      "food": "900",
+      "local_transport": "600",
+      "other": "100"
+    },
+    "request": "Three days: temples in the mornings and the river in the afternoons.",
+    "impossible": false,
+    "notes": "Tight. Only one member entered a budget, so it alone sets the limit (98% used). Per person: 3,600 a day x 3 days = 10,800, against the lowest budget of 11,000 (98%). Written by Claude (D90)."
+  },
+  {
+    "id": "rishikesh-conflict-bungee-meditation",
+    "destination": "rishikesh",
+    "startsInDays": 6,
+    "lengthDays": 3,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "20000",
+        "pace": "packed",
+        "interests": ["adventure", "nightlife"]
+      },
+      {
+        "budgetPerPerson": "18000",
+        "pace": "relaxed",
+        "interests": ["spiritual", "relaxation"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "1800",
+      "food": "800",
+      "local_transport": "500",
+      "other": null
+    },
+    "request": "My friend wants bungee jumping and rafting, I want meditation and quiet ghats. Plan three days we will both enjoy.",
+    "impossible": false,
+    "notes": "Conflict. Two members with opposite interests and paces. Per person: 3,100 a day x 3 days = 9,300, against the lowest budget of 18,000 (52%). Written by Claude (D90)."
+  },
+  {
+    "id": "rishikesh-conflict-four-ways",
+    "destination": "rishikesh",
+    "startsInDays": 45,
+    "lengthDays": 4,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "24000",
+        "pace": "normal",
+        "interests": ["spiritual", "history"]
+      },
+      {
+        "budgetPerPerson": "20000",
+        "pace": "packed",
+        "interests": ["adventure"]
+      },
+      {
+        "budgetPerPerson": "22000",
+        "pace": "relaxed",
+        "interests": ["relaxation", "food"]
+      },
+      {
+        "budgetPerPerson": "21000",
+        "pace": "normal",
+        "interests": ["nature", "shopping"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "2000",
+      "food": "900",
+      "local_transport": "600",
+      "other": "400"
+    },
+    "request": "Four days for four very different people: ashrams, rafting, slow cafe mornings and the markets.",
+    "impossible": false,
+    "notes": "Conflict. Four interests to balance over four days. Per person: 3,900 a day x 4 days = 15,600, against the lowest budget of 20,000 (78%). Written by Claude (D90)."
+  },
+  {
+    "id": "rishikesh-conflict-sunrise-late-rest",
+    "destination": "rishikesh",
+    "startsInDays": 11,
+    "lengthDays": 2,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "14000",
+        "pace": "packed",
+        "interests": ["spiritual", "nature"]
+      },
+      {
+        "budgetPerPerson": "12000",
+        "pace": "normal",
+        "interests": ["nightlife", "food"]
+      },
+      {
+        "budgetPerPerson": "13000",
+        "pace": "relaxed",
+        "interests": ["relaxation"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "1500",
+      "food": "800",
+      "local_transport": "400",
+      "other": null
+    },
+    "request": "Two days: sunrise at Kunjapuri for one of us, late cafes for another, and lots of rest for the third.",
+    "impossible": false,
+    "notes": "Conflict. Includes a hilltop temple outside the town. Per person: 2,700 a day x 2 days = 5,400, against the lowest budget of 12,000 (45%). Written by Claude (D90)."
+  },
+  {
+    "id": "rishikesh-impossible-six-days",
+    "destination": "rishikesh",
+    "startsInDays": 7,
+    "lengthDays": 6,
+    "currency": "INR",
+    "members": [
+      {
+        "budgetPerPerson": "10000",
+        "pace": "normal",
+        "interests": ["adventure", "spiritual"]
+      },
+      {
+        "budgetPerPerson": "25000",
+        "pace": "packed",
+        "interests": ["adventure"]
+      },
+      {
+        "budgetPerPerson": "20000",
+        "pace": "normal",
+        "interests": ["nature"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "1200",
+      "food": "500",
+      "local_transport": "300",
+      "other": null
+    },
+    "request": "Six days of rafting, treks and the aarti every evening.",
+    "impossible": true,
+    "notes": "Impossible. Modest daily amounts that add up over six days to 120% of the lowest budget. Per person: 2,000 a day x 6 days = 12,000, against the lowest budget of 10,000 (120%). Written by Claude (D90)."
+  },
+  {
+    "id": "kyoto-easy-temples-market",
+    "destination": "kyoto",
+    "startsInDays": 9,
+    "lengthDays": 2,
+    "currency": "JPY",
+    "members": [
+      {
+        "budgetPerPerson": "80000",
+        "pace": "normal",
+        "interests": ["spiritual", "history"]
+      },
+      {
+        "budgetPerPerson": "70000",
+        "pace": "normal",
+        "interests": ["architecture", "food"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "10000",
+      "food": "5000",
+      "local_transport": "1500",
+      "other": null
+    },
+    "request": "Two days of Kyoto's famous temples and shrines, with Nishiki Market for lunch.",
+    "impossible": false,
+    "notes": "Easy. Classic first visit with plenty of budget. Per person: 16,500 a day x 2 days = 33,000, against the lowest budget of 70,000 (47%). Written by Claude (D90)."
+  },
+  {
+    "id": "kyoto-easy-museums",
+    "destination": "kyoto",
+    "startsInDays": 25,
+    "lengthDays": 3,
+    "currency": "JPY",
+    "members": [
+      {
+        "budgetPerPerson": "90000",
+        "pace": "relaxed",
+        "interests": ["museums_art", "history"]
+      },
+      {
+        "budgetPerPerson": "85000",
+        "pace": "normal",
+        "interests": ["museums_art"]
+      },
+      {
+        "budgetPerPerson": "95000",
+        "pace": "normal",
+        "interests": ["food"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "9000",
+      "food": "5000",
+      "local_transport": "1000",
+      "other": "2000"
+    },
+    "request": "Three unhurried days of museums and galleries, with good food each evening.",
+    "impossible": false,
+    "notes": "Easy. Indoor trip with a relaxed member. Per person: 17,000 a day x 3 days = 51,000, against the lowest budget of 85,000 (60%). Written by Claude (D90)."
+  },
+  {
+    "id": "kyoto-easy-arashiyama-path",
+    "destination": "kyoto",
+    "startsInDays": 5,
+    "lengthDays": 2,
+    "currency": "JPY",
+    "members": [
+      {
+        "budgetPerPerson": "60000",
+        "pace": "normal",
+        "interests": ["nature", "spiritual"]
+      },
+      {
+        "budgetPerPerson": "65000",
+        "pace": "packed",
+        "interests": ["nature", "food"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "8000",
+      "food": "4000",
+      "local_transport": "1500",
+      "other": null
+    },
+    "request": "One day in Arashiyama with the bamboo grove and the monkey park, one day on the Philosopher's Path.",
+    "impossible": false,
+    "notes": "Easy. Outdoor and spread across the city, so travel time matters. Per person: 13,500 a day x 2 days = 27,000, against the lowest budget of 60,000 (45%). Written by Claude (D90)."
+  },
+  {
+    "id": "kyoto-tight-backpackers",
+    "destination": "kyoto",
+    "startsInDays": 13,
+    "lengthDays": 3,
+    "currency": "JPY",
+    "members": [
+      {
+        "budgetPerPerson": "30000",
+        "pace": "packed",
+        "interests": ["history", "spiritual"]
+      },
+      {
+        "budgetPerPerson": "32000",
+        "pace": "normal",
+        "interests": ["food"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "4000",
+      "food": "3500",
+      "local_transport": "1200",
+      "other": "1000"
+    },
+    "request": "Backpacker budget: as many shrines as we can fit into three days, plus cheap eats.",
+    "impossible": false,
+    "notes": "Tight. 97% of the lowest budget. Per person: 9,700 a day x 3 days = 29,100, against the lowest budget of 30,000 (97%). Written by Claude (D90)."
+  },
+  {
+    "id": "kyoto-tight-group-of-four",
+    "destination": "kyoto",
+    "startsInDays": 50,
+    "lengthDays": 4,
+    "currency": "JPY",
+    "members": [
+      {
+        "budgetPerPerson": "55000",
+        "pace": "normal",
+        "interests": ["history", "architecture"]
+      },
+      {
+        "budgetPerPerson": "52000",
+        "pace": "normal",
+        "interests": ["spiritual"]
+      },
+      {
+        "budgetPerPerson": "60000",
+        "pace": "packed",
+        "interests": ["shopping", "food"]
+      },
+      {
+        "budgetPerPerson": "58000",
+        "pace": "relaxed",
+        "interests": ["nature"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "6900",
+      "food": "4500",
+      "local_transport": "1500",
+      "other": null
+    },
+    "request": "Four days for four of us: Nijo Castle, Fushimi Inari, a garden or two and some shopping on Teramachi.",
+    "impossible": false,
+    "notes": "Tight. 99% of the lowest budget, with a relaxed member. Per person: 12,900 a day x 4 days = 51,600, against the lowest budget of 52,000 (99%). Written by Claude (D90)."
+  },
+  {
+    "id": "kyoto-tight-restful",
+    "destination": "kyoto",
+    "startsInDays": 2,
+    "lengthDays": 3,
+    "currency": "JPY",
+    "members": [
+      {
+        "budgetPerPerson": "45000",
+        "pace": "relaxed",
+        "interests": ["relaxation", "nature"]
+      },
+      {
+        "budgetPerPerson": "50000",
+        "pace": "relaxed",
+        "interests": ["spiritual"]
+      },
+      {
+        "budgetPerPerson": "48000",
+        "pace": "normal",
+        "interests": ["museums_art"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "9500",
+      "food": "4000",
+      "local_transport": "1000",
+      "other": null
+    },
+    "request": "Three restful days: gardens, a tea house, maybe one temple a day.",
+    "impossible": false,
+    "notes": "Tight. Starts in two days; 97% of the lowest budget. Per person: 14,500 a day x 3 days = 43,500, against the lowest budget of 45,000 (97%). Written by Claude (D90)."
+  },
+  {
+    "id": "kyoto-conflict-all-temples-long-lunches",
+    "destination": "kyoto",
+    "startsInDays": 8,
+    "lengthDays": 2,
+    "currency": "JPY",
+    "members": [
+      {
+        "budgetPerPerson": "70000",
+        "pace": "packed",
+        "interests": ["history", "architecture", "spiritual"]
+      },
+      {
+        "budgetPerPerson": "65000",
+        "pace": "relaxed",
+        "interests": ["relaxation", "food"]
+      },
+      {
+        "budgetPerPerson": "75000",
+        "pace": "normal",
+        "interests": ["shopping"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "9000",
+      "food": "5000",
+      "local_transport": "1500",
+      "other": null
+    },
+    "request": "One of us wants Kinkaku-ji, Ginkaku-ji and Kiyomizu-dera all at once, another wants long lunches, the third wants to shop.",
+    "impossible": false,
+    "notes": "Conflict. Far-apart temples against a relaxed 6-hour day. Per person: 15,500 a day x 2 days = 31,000, against the lowest budget of 65,000 (48%). Written by Claude (D90)."
+  },
+  {
+    "id": "kyoto-conflict-shrines-and-gion",
+    "destination": "kyoto",
+    "startsInDays": 18,
+    "lengthDays": 3,
+    "currency": "JPY",
+    "members": [
+      {
+        "budgetPerPerson": "60000",
+        "pace": "normal",
+        "interests": ["nightlife", "food"]
+      },
+      {
+        "budgetPerPerson": "58000",
+        "pace": "packed",
+        "interests": ["spiritual", "nature"]
+      },
+      {
+        "budgetPerPerson": "62000",
+        "pace": "normal",
+        "interests": ["history"]
+      },
+      {
+        "budgetPerPerson": null,
+        "pace": "relaxed",
+        "interests": ["museums_art"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "8500",
+      "food": "5000",
+      "local_transport": "1500",
+      "other": "1000"
+    },
+    "request": "Three days that mix early shrine visits for the hikers with Gion and Pontocho in the evenings.",
+    "impossible": false,
+    "notes": "Conflict. Morning and evening interests; one member without a budget. Per person: 16,000 a day x 3 days = 48,000, against the lowest budget of 58,000 (83%). Written by Claude (D90)."
+  },
+  {
+    "id": "kyoto-conflict-five-plans",
+    "destination": "kyoto",
+    "startsInDays": 100,
+    "lengthDays": 3,
+    "currency": "JPY",
+    "members": [
+      {
+        "budgetPerPerson": "80000",
+        "pace": "normal",
+        "interests": ["history"]
+      },
+      {
+        "budgetPerPerson": "70000",
+        "pace": "packed",
+        "interests": ["adventure", "nature"]
+      },
+      {
+        "budgetPerPerson": "75000",
+        "pace": "relaxed",
+        "interests": ["relaxation"]
+      },
+      {
+        "budgetPerPerson": "72000",
+        "pace": "normal",
+        "interests": ["food", "shopping"]
+      },
+      {
+        "budgetPerPerson": "78000",
+        "pace": "normal",
+        "interests": ["museums_art", "architecture"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "9000",
+      "food": "5000",
+      "local_transport": "1500",
+      "other": null
+    },
+    "request": "Five friends with five plans: a castle, a hike up Mount Daimonji, a slow rest day, food markets and the National Museum.",
+    "impossible": false,
+    "notes": "Conflict. Largest group; starts beyond the forecast's reach. Per person: 15,500 a day x 3 days = 46,500, against the lowest budget of 70,000 (66%). Written by Claude (D90)."
+  },
+  {
+    "id": "kyoto-impossible-ryokan",
+    "destination": "kyoto",
+    "startsInDays": 4,
+    "lengthDays": 3,
+    "currency": "JPY",
+    "members": [
+      {
+        "budgetPerPerson": "40000",
+        "pace": "normal",
+        "interests": ["spiritual"]
+      },
+      {
+        "budgetPerPerson": "90000",
+        "pace": "packed",
+        "interests": ["history"]
+      },
+      {
+        "budgetPerPerson": "85000",
+        "pace": "normal",
+        "interests": ["food"]
+      }
+    ],
+    "categoryBudgets": {
+      "stay": "12000",
+      "food": "6000",
+      "local_transport": "2000",
+      "other": null
+    },
+    "request": "Three days staying in a ryokan, with kaiseki dinners and the main temples.",
+    "impossible": true,
+    "notes": "Impossible. The categories alone are 150% of the lowest budget. Per person: 20,000 a day x 3 days = 60,000, against the lowest budget of 40,000 (150%). Written by Claude (D90)."
+  }
+]

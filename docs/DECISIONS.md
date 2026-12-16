@@ -2164,6 +2164,42 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   request, and log no missing-key warning. The live providers ignore a key when asked
   for estimates. Breaking each part on purpose made a test fail, 2 of 2.
 
+### D90. Claude writes the evaluation's scenarios
+
+- **Changed by the human, 2026-12-16.** PLAN.md section 3, rule 10, and CLAUDE.md say
+  `eval/scenarios.json` is the human's and Claude never writes it. When asked to write it,
+  I asked the human to choose between three options:
+  - the human decides each scenario and I format it as JSON
+  - the human writes the file and I review it
+  - I write it
+
+  They chose the last. The change covers `eval/scenarios.json` only.
+  `eval/human_ratings.csv` and `eval/place_checks.csv` stay the human's, and so do the
+  ratings themselves. PLAN.md and CLAUDE.md are the human's documents, so I have not
+  edited them; they still state the old rule.
+
+- **A limitation to state with every result.** I built the agent, and I have seen its real
+  runs fail (D63). Even without meaning to, I could pick cases it handles well or badly.
+  To limit this:
+  - the scenarios follow a split fixed before writing: per destination, 3 easy, 3 tight,
+    3 with conflicting interests or paces, and 1 impossible
+  - every label is checked by the validator's own arithmetic (below), not judged
+  - each scenario's notes give that arithmetic
+  - the human reads the file and may change any scenario before the first run
+    Any write-up of the results must say the scenarios were written by Claude, not by
+    someone independent of the system.
+- **How the labels are worked out.** The budget rule (validator rule 6,
+  `server/src/planning/budget.ts`) compares trip days × the sum of the daily category
+  budgets, plus item costs, with the lowest budget a member entered. A total equal to the
+  budget is within it. Neither system can enter item costs, so in the evaluation only the
+  category budgets count.
+  - Impossible: the categories alone exceed the lowest budget.
+  - Tight: the total is at least 90% of the lowest budget, and no more than it.
+  - Easy and conflicting scenarios: the total is well under the lowest budget.
+
+  So a tight scenario does not make a plan harder to validate. It tests whether a system
+  wrongly says the trip cannot be done (the false alarms in D83).
+
 ## Provider rules applied
 
 Every service's documentation was read on 2026-12-13.
