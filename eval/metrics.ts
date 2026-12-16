@@ -57,16 +57,26 @@ export interface ScenarioOutcome {
   externalCalls: number | null;
 }
 
-/** One blind rating from the human (PLAN.md section 12), 1 to 5. */
+/**
+ * One blind rating from the human (PLAN.md section 12), 1 to 5, of one system's plan for
+ * one scenario. Both systems' plans are rated for the same scenarios (D86).
+ */
 export interface Rating {
+  scenarioId: string;
   system: System;
   rating: number;
 }
 
-/** One baseline place the human checked by hand: was the map's match the place meant? */
-export interface SpotCheck {
-  matchCorrect: boolean;
-}
+/** Where the human found a place whose name the lookup did not find (D86). */
+export const MISS_FINDINGS = ['on_map', 'elsewhere', 'nowhere'] as const;
+export type MissFinding = (typeof MISS_FINDINGS)[number];
+
+/**
+ * One baseline place the human checked by hand (D86). A match: was the map's place the one
+ * the model meant? A name not found: is the place on the map after all (the lookup missed
+ * it), only elsewhere (real, but not in the map data), or nowhere to be found?
+ */
+export type PlaceCheck = { kind: 'match'; right: boolean } | { kind: 'miss'; finding: MissFinding };
 
 export interface BootstrapOptions {
   resamples: number;
@@ -378,46 +388,80 @@ export interface RatingSummary {
   agent: RatingStats;
   baseline: RatingStats;
   /**
-   * Agent mean minus baseline mean. The rated plans are not paired, so each system's
-   * ratings are resampled on their own.
+   * Agent rating minus baseline rating, averaged over the scenarios rated for both and
+   * resampled in pairs (D86: the same scenarios are rated for both systems).
    */
-  meanDifference: { value: number | null; bootstrap: Interval | null };
+  meanDifference: Difference;
 }
 
 export function ratingSummary(
   ratings: readonly Rating[],
   options: BootstrapOptions,
 ): RatingSummary {
-  for (const { rating } of ratings)
+  const seen = new Set<string>();
+  for (const { scenarioId, system, rating } of ratings) {
     if (!Number.isInteger(rating) || rating < 1 || rating > 5)
       throw new Error(`ratingSummary: a rating must be a whole number from 1 to 5, got ${rating}`);
+    const key = `${system} ${scenarioId}`;
+    if (seen.has(key)) throw new Error(`ratingSummary: ${system} is rated twice for ${scenarioId}`);
+    seen.add(key);
+  }
   const of = (system: System) =>
     ratings.filter((entry) => entry.system === system).map((entry) => entry.rating);
-  const agent = of('agent');
-  const baseline = of('baseline');
+  const baselineOf = new Map(
+    ratings
+      .filter((entry) => entry.system === 'baseline')
+      .map((entry) => [entry.scenarioId, entry.rating]),
+  );
+  // In scenario order, so the input's order cannot change the interval.
+  const differences = ratings
+    .filter((entry) => entry.system === 'agent' && baselineOf.has(entry.scenarioId))
+    .sort((a, b) => (a.scenarioId < b.scenarioId ? -1 : a.scenarioId > b.scenarioId ? 1 : 0))
+    .map((entry) => entry.rating - (baselineOf.get(entry.scenarioId) as number));
+  return {
+    agent: ratingStats(of('agent'), options),
+    baseline: ratingStats(of('baseline'), options),
+    meanDifference: {
+      n: differences.length,
+      value: differences.length === 0 ? null : mean(differences),
+      bootstrap: bootstrapInterval(differences, mean, options),
+      allSame: differences.length > 0 && allEqual(differences),
+    },
+  };
+}
 
-  let bootstrap: Interval | null = null;
-  if (agent.length > 0 && baseline.length > 0) {
-    // One generator for both groups: each resample draws the agent's ratings, then the
-    // baseline's.
-    const random = seededRandom(options.seed);
-    const statistics = Array.from({ length: options.resamples }, () => {
-      const [agentDraw] = drawIndexSets(agent.length, 1, random);
-      const [baselineDraw] = drawIndexSets(baseline.length, 1, random);
-      return (
-        mean((agentDraw ?? []).map((index) => agent[index] as number)) -
-        mean((baselineDraw ?? []).map((index) => baseline[index] as number))
-      );
-    });
-    bootstrap = percentileInterval(statistics);
+export interface PlaceChecks {
+  /** Matches that were a different place from the one the model meant. */
+  wrongMatch: Rate;
+  /**
+   * Names not found that are on the map after all: the lookup missed them, so they count
+   * as not found only because of the matching.
+   */
+  lookupMissed: Rate;
+  /** Names not found, by where the human found the place. */
+  misses: Record<MissFinding, number>;
+}
+
+export function placeCheckSummary(
+  checks: readonly PlaceCheck[],
+  options: BootstrapOptions,
+): PlaceChecks {
+  const misses: Record<MissFinding, number> = { on_map: 0, elsewhere: 0, nowhere: 0 };
+  const matches: boolean[] = [];
+  const missed: boolean[] = [];
+  for (const check of checks) {
+    if (check.kind === 'match') matches.push(!check.right);
+    else {
+      if (!MISS_FINDINGS.includes(check.finding))
+        throw new Error(`placeCheckSummary: unknown finding ${JSON.stringify(check.finding)}`);
+      misses[check.finding] += 1;
+      missed.push(check.finding === 'on_map');
+    }
   }
   return {
-    agent: ratingStats(agent, options),
-    baseline: ratingStats(baseline, options),
-    meanDifference: {
-      value: agent.length > 0 && baseline.length > 0 ? mean(agent) - mean(baseline) : null,
-      bootstrap,
-    },
+    wrongMatch: rate(matches, options),
+    lookupMissed: rate(missed, options),
+    misses,
   };
 }
 
@@ -459,8 +503,8 @@ export interface Metrics {
   cost: Record<System, Record<'steps' | 'wallMs' | 'tokens' | 'externalCalls', Distribution>>;
   /** Null until the human's blind ratings exist. */
   ratings: RatingSummary | null;
-  /** Share of spot-checked baseline matches that were wrong; null until checked. */
-  matchingError: Rate | null;
+  /** The human's checks of the baseline's name matching (D86); null until checked. */
+  placeChecks: PlaceChecks | null;
 }
 
 function byScenario(outcomes: readonly ScenarioOutcome[], system: System) {
@@ -487,7 +531,7 @@ export function computeMetrics(
     agent: readonly ScenarioOutcome[];
     baseline: readonly ScenarioOutcome[];
     ratings?: readonly Rating[] | null;
-    spotChecks?: readonly SpotCheck[] | null;
+    placeChecks?: readonly PlaceCheck[] | null;
   },
   options: BootstrapOptions = DEFAULT_BOOTSTRAP,
 ): Metrics {
@@ -587,11 +631,6 @@ export function computeMetrics(
     },
     cost: { agent: costOf(outcomesOf.agent), baseline: costOf(outcomesOf.baseline) },
     ratings: input.ratings ? ratingSummary(input.ratings, options) : null,
-    matchingError: input.spotChecks
-      ? rate(
-          input.spotChecks.map((check) => !check.matchCorrect),
-          options,
-        )
-      : null,
+    placeChecks: input.placeChecks ? placeCheckSummary(input.placeChecks, options) : null,
   };
 }

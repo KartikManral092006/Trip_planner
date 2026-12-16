@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { AGENT_SETTINGS } from '../server/src/agent/settings.ts';
 import { buildUserAgent } from '../server/src/config.ts';
@@ -7,12 +7,23 @@ import { createLogger } from '../server/src/lib/logger.ts';
 import { appVersion } from '../server/src/lib/version.ts';
 import { EvalConfigError, loadEvalConfig, requireModel } from './config.ts';
 import { acquireEvalLock, applyMigrations, ensureDatabase } from './database.ts';
+import { type HumanFiles, loadHumanData } from './humanFiles.ts';
 import { createEvalClients } from './providers.ts';
 import { buildReport, writeReport } from './report.ts';
-import { changedScenarios, createResultsStore, stateOf } from './results.ts';
+import { changedScenarios, createResultsStore, type ResultsStore, stateOf } from './results.ts';
 import { agentRunsToday, runDay, scenarioOrder } from './runDay.ts';
 import { createEvalServices } from './runScenario.ts';
-import { loadScenarios } from './scenarios.ts';
+import { loadScenarios, type Scenario } from './scenarios.ts';
+import {
+  drawSheets,
+  loadPlaceLinks,
+  loadRatedPlans,
+  readSheetKey,
+  renderPlaceSheet,
+  renderRatingSheet,
+  unfinishedScenarios,
+  writeSheetKey,
+} from './sheets.ts';
 
 /*
  * The evaluation's command (D85):
@@ -20,6 +31,8 @@ import { loadScenarios } from './scenarios.ts';
  *   npm run eval                 one day's work, then the report
  *   npm run eval -- --check      checks the setup and shows today's plan; sends nothing
  *   npm run eval -- --report     rebuilds the report from the saved results only
+ *   npm run eval -- --sheets     draws the human's rating and place check sheets, once, from
+ *                                the finished evaluation (D86); later, writes them again
  *   --scenarios <file>           another scenario file (default eval/scenarios.json)
  *
  * Run it once a day: each run does at most that day's agent runs (D57) and stops.
@@ -29,22 +42,38 @@ const EVAL_DIR = import.meta.dirname;
 const RESULTS_DIR = path.join(EVAL_DIR, 'results');
 const RUNS_DIR = path.join(RESULTS_DIR, 'runs');
 const DEFAULT_SCENARIOS = path.join(EVAL_DIR, 'scenarios.json');
+const KEY_FILE = path.join(RESULTS_DIR, 'sheet-key.json');
+const RATING_SHEET = path.join(RESULTS_DIR, 'rating-sheet.md');
+const PLACE_SHEET = path.join(RESULTS_DIR, 'place-check-sheet.md');
+// The human writes these two from the sheets; the evaluation only reads them.
+const HUMAN_FILES: HumanFiles = {
+  key: KEY_FILE,
+  ratings: path.join(EVAL_DIR, 'human_ratings.csv'),
+  placeChecks: path.join(EVAL_DIR, 'place_checks.csv'),
+};
 
-const USAGE = `Usage: npm run eval [-- --check | --report] [--scenarios <file>]
+const USAGE = `Usage: npm run eval [-- --check | --report | --sheets] [--scenarios <file>]
   (no option)   do one day's work, then write the report
   --check       check the setup and show today's plan; nothing is sent to Groq or the map
-  --report      rebuild the report from the saved results only`;
+  --report      rebuild the report from the saved results only
+  --sheets      draw the rating and place check sheets once the evaluation has finished`;
 
-type Mode = 'run' | 'check' | 'report';
+type Mode = 'run' | 'check' | 'report' | 'sheets';
+const MODES: Record<string, Mode> = {
+  '--check': 'check',
+  '--report': 'report',
+  '--sheets': 'sheets',
+};
 
 function parseArgs(argv: string[]): { mode: Mode; scenarios: string } | { error: string } {
   let mode: Mode = 'run';
   let scenarios = DEFAULT_SCENARIOS;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--check' || arg === '--report') {
-      if (mode !== 'run') return { error: 'Choose one of --check and --report.' };
-      mode = arg === '--check' ? 'check' : 'report';
+    const chosen = arg === undefined ? undefined : MODES[arg];
+    if (chosen !== undefined) {
+      if (mode !== 'run') return { error: 'Choose one of --check, --report and --sheets.' };
+      mode = chosen;
     } else if (arg === '--scenarios') {
       const value = argv[++i];
       if (value === undefined) return { error: '--scenarios needs a file.' };
@@ -107,6 +136,8 @@ export async function main(argv: string[]): Promise<number> {
     if (args.mode === 'report') {
       return finishWithReport(scenarios, store, config.model ?? null);
     }
+
+    if (args.mode === 'sheets') return await makeSheets(scenarios, store, evalPrisma);
 
     if (args.mode === 'check') {
       const now = new Date();
@@ -208,12 +239,66 @@ export async function main(argv: string[]): Promise<number> {
 }
 
 function finishWithReport(
-  scenarios: Parameters<typeof buildReport>[0]['scenarios'],
-  store: ReturnType<typeof createResultsStore>,
+  scenarios: readonly Scenario[],
+  store: ResultsStore,
   model: string | null,
 ): number {
-  const report = buildReport({ scenarios, results: store.all(), generatedAt: new Date(), model });
+  const human = loadHumanData(HUMAN_FILES);
+  if (!human.ok) {
+    complain(`No report was written. Fix these first:\n  ${human.problems.join('\n  ')}`);
+    return 1;
+  }
+  const report = buildReport({
+    scenarios,
+    results: store.all(),
+    generatedAt: new Date(),
+    model,
+    human: human.value,
+  });
   const files = writeReport(RESULTS_DIR, report);
   say(`Report: ${path.relative(process.cwd(), files.markdown)} and .json.`);
+  return 0;
+}
+
+/** Draws the sheets once (D86), or writes them again from the key without drawing again. */
+async function makeSheets(
+  scenarios: readonly Scenario[],
+  store: ResultsStore,
+  prisma: PrismaClient,
+): Promise<number> {
+  const results = store.all();
+  let key = readSheetKey(KEY_FILE);
+  if (key === null) {
+    const unfinished = unfinishedScenarios(scenarios, results);
+    if (unfinished.length > 0) {
+      complain(
+        `The sheets are drawn once, from the finished evaluation. Still to finish: ` +
+          `${unfinished.length} scenario(s) (${unfinished.slice(0, 5).join(', ')}` +
+          `${unfinished.length > 5 ? ', …' : ''}).`,
+      );
+      return 1;
+    }
+    key = drawSheets({ scenarios, results, createdAt: new Date() });
+    mkdirSync(RESULTS_DIR, { recursive: true });
+    writeSheetKey(KEY_FILE, key);
+    say(
+      `Drew ${key.ratings.length} plans to rate (from ${key.eligible.scenarios} scenarios with ` +
+        `both plans) and ${key.places.length} places to check.`,
+    );
+  } else {
+    say(`The sheets were drawn on ${key.createdAt.slice(0, 10)}; writing them again from the key.`);
+  }
+  const plans = await loadRatedPlans(prisma, key, results);
+  const links = await loadPlaceLinks(prisma, key);
+  writeFileSync(RATING_SHEET, renderRatingSheet(key, scenarios, plans));
+  writeFileSync(PLACE_SHEET, renderPlaceSheet(key, links));
+  const relative = (file: string) => path.relative(process.cwd(), file);
+  say(
+    [
+      `Rating sheet: ${relative(RATING_SHEET)}; write the ratings in ${relative(HUMAN_FILES.ratings)}.`,
+      `Place check sheet: ${relative(PLACE_SHEET)}; write the verdicts in ${relative(HUMAN_FILES.placeChecks)}.`,
+      `Do not open ${relative(KEY_FILE)} until every plan is rated: it says which system made each.`,
+    ].join('\n'),
+  );
   return 0;
 }

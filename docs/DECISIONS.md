@@ -1812,10 +1812,10 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   outside requests; values not known are counted apart. Percentiles interpolate linearly,
   as R and numpy do by default. With about 30 runs, p95 lies near the largest value.
 - **Human ratings:** the count of each score, the median, and the mean with an interval.
-  The scale is ordinal, so the counts matter more than the mean. The rated plans are not
-  paired, so the difference of means resamples each system's ratings on their own.
+  The scale is ordinal, so the counts matter more than the mean. The difference was first
+  unpaired; D86 rates both systems on the same scenarios, so it is now paired.
 - **Matching error:** the share of the human's spot-checked baseline matches that were
-  wrong (PLAN.md section 12).
+  wrong (PLAN.md section 12). D86 adds a second rate, for names not found.
 - **Intervals:** 95% percentile bootstrap, 10,000 resamples, seed 20261215, all recorded
   in the output. Resampling is by scenario; for places not found it is by plan, since the
   places of one plan are not independent. Differences (agent minus baseline) resample the
@@ -1942,6 +1942,71 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   lock that lets two run. The command itself has no unit test; it was run by hand: a wrong
   option, a missing scenario file, and `--check` on the example scenarios, which created
   and migrated `tripwise_eval` and sent nothing.
+
+### D86. The human's sheets: blind ratings and place checks
+
+- **Drawn once, from the finished evaluation:** `npm run eval -- --sheets` refuses while any
+  scenario is unfinished, draws both samples with fixed seeds (20261217 and 20261218),
+  and writes the key to `eval/results/sheet-key.json`. The key is never replaced; running
+  the command again only writes the sheets again from it. Redrawing after seeing a sample
+  could pick one that suits an answer.
+- **The same 15 scenarios for both systems (decided by the human):** drawn from the
+  possible scenarios where both systems' counted attempts saved a plan with items, so 30
+  plans. Each request appears once in each half of the sheet, and the agent's plan comes
+  first for half of them (8 of 15), so neither system gains from when it is rated. The
+  same request never appears twice in a row. The difference in rating is now paired by
+  scenario, which changes D83. Rejected: different scenarios per system (stronger
+  blinding, but the impossible scenarios and failed runs may leave too few, and scenario
+  difficulty adds noise) and two independent draws.
+- **The baseline's plan as the model wrote it (decided by the human):** all its items,
+  under its own names, including places the map did not find, because that is what a user
+  would get. Every plan is shown in one form both systems can give: times, place names,
+  outdoor items and whether to walk or drive from the previous place. Addresses, costs and
+  travel times are left out because the baseline gives none. Rejected: the saved plan only
+  (a plan the baseline did not write, with gaps) and marking misses (which names the
+  system).
+- **The request and the group only (decided by the human):** members' budgets, pace and
+  interests, the daily budgets and the request. No message to the group (the agent's may
+  mention its searches) and no validator report (the rating would then repeat the
+  valid-plan metric).
+- **The scale's words** are my choice, so ratings mean the same across sittings: 1 no;
+  2 only after major changes; 3 after a few changes; 4 after small adjustments; 5 yes, as
+  it is. The human can change them before rating.
+- **Limits of the blinding:** the agent's places carry the map's names (sometimes with a
+  second name in brackets) and the baseline's the model's own, so the human may guess. The
+  sheet asks them not to try, and to leave the key and `eval/results/runs/` closed until
+  every plan is rated.
+- **15 matches and 15 names not found (decided by the human),** each name once per city,
+  since the same name in the same city always gets the same lookup. A match is `right`,
+  `wrong` or `unsure`. A name not found is `on_map` (the lookup missed it), `elsewhere`
+  (real, but not on OpenStreetMap), `nowhere` or `unsure`. I split "the place exists" in
+  two: only `on_map` is a lookup error, while a real place missing from the map is
+  correctly counted as not found, though not made up. The report gives the share of wrong
+  matches and the share of names not found that are on the map, each with a Wilson
+  interval; unsure answers are counted apart. The place sheet links each match to its
+  OpenStreetMap page and each miss to an OpenStreetMap search, and credits OpenStreetMap.
+- **The human's files:** `eval/human_ratings.csv` (`code,rating,comment`, as PLAN.md
+  names it) and `eval/place_checks.csv` (`code,verdict,comment`). I never write either.
+  An empty value means not done yet, so the work can be spread over sittings, and the
+  report says how much is done. An unknown code, a code listed twice, a value that is not
+  allowed, or a file written before the sheets were drawn stops the report with the line
+  numbers, since a silently dropped row would change the numbers.
+- **Untrusted text (rule 17):** names from the model and the map, and the request, are
+  put on the sheets as one line, with the characters that could start a link, an image,
+  HTML, emphasis or a table cell escaped, and direction overrides removed.
+- **Tests:** the sheets (16, including reading a saved plan back from the test database),
+  the human's files (10) and the report with human data (3); the metrics' rating and
+  place-check tests were rewritten (49 in all). Breaking the code on purpose made a test
+  fail each time, 22 of 22: the rating difference unpaired, depending on input order or
+  accepting a plan rated twice; names found elsewhere counted as lookup misses;
+  impossible scenarios rated; the second half showing the same system; a request twice
+  in a row at the middle; the draw depending on the file's order; names not merged across
+  spellings, or merged across cities; the key overwritable; angle brackets not escaped;
+  search links breaking on brackets; empty days hidden; a first item with a travel mode;
+  saved plans losing their travel modes; a code listed twice accepted; blank rows
+  refused; unsure counted as a verdict; ratings without a key ignored; doubled quotes
+  misread; and ratings not reaching the metrics. The `--sheets` command itself has no
+  unit test.
 
 ## Provider rules applied
 

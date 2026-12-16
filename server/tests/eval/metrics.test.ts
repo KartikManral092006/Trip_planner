@@ -10,6 +10,7 @@ import {
   errorBreakdown,
   pairedDifference,
   percentileInterval,
+  placeCheckSummary,
   pooledRate,
   quantile,
   rate,
@@ -389,44 +390,106 @@ describe('runHealth', () => {
 });
 
 describe('ratingSummary', () => {
+  const rated = (scenarioId: string, system: 'agent' | 'baseline', rating: number) => ({
+    scenarioId,
+    system,
+    rating,
+  });
+  // a and b are rated for both systems; c only for the agent.
   const ratings = [
-    { system: 'agent' as const, rating: 5 },
-    { system: 'agent' as const, rating: 4 },
-    { system: 'agent' as const, rating: 4 },
-    { system: 'baseline' as const, rating: 2 },
-    { system: 'baseline' as const, rating: 3 },
+    rated('a', 'agent', 5),
+    rated('b', 'agent', 2),
+    rated('c', 'agent', 4),
+    rated('a', 'baseline', 4),
+    rated('b', 'baseline', 1),
   ];
 
   it('counts each score and gives the median and mean per system', () => {
     const result = ratingSummary(ratings, OPTIONS);
-    // Agent 5, 4, 4: mean 13/3, median 4. Baseline 2, 3: mean 2.5, median 2.5.
-    expect(result.agent).toMatchObject({ n: 3, counts: [0, 0, 0, 2, 1], median: 4 });
-    expect(result.agent.mean).toBeCloseTo(13 / 3, 12);
-    expect(result.baseline).toMatchObject({ n: 2, counts: [0, 1, 1, 0, 0], median: 2.5 });
-    expect(result.meanDifference.value).toBeCloseTo(13 / 3 - 2.5, 12);
+    // Agent 5, 2, 4: mean 11/3, median 4. Baseline 4, 1: mean 2.5, median 2.5.
+    expect(result.agent).toMatchObject({ n: 3, counts: [0, 1, 0, 1, 1], median: 4 });
+    expect(result.agent.mean).toBeCloseTo(11 / 3, 12);
+    expect(result.baseline).toMatchObject({ n: 2, counts: [1, 0, 0, 1, 0], median: 2.5 });
   });
 
-  it("resamples each system's ratings on their own for the difference", () => {
-    // Agent resample means lie in [4, 5] and the baseline's in [2, 3], so every
-    // difference lies in [1, 3].
-    const [low, high] = ratingSummary(ratings, OPTIONS).meanDifference.bootstrap!;
-    expect(low).toBeGreaterThanOrEqual(1);
-    expect(high).toBeLessThanOrEqual(3);
-    expect(low).toBeLessThan(high);
+  it('pairs the difference by scenario, leaving out scenarios rated for one system only', () => {
+    // a: 5 − 4 = 1; b: 2 − 1 = 1; c has no baseline rating, so its 4 is left out.
+    const { meanDifference } = ratingSummary(ratings, OPTIONS);
+    expect(meanDifference).toMatchObject({ n: 2, value: 1, allSame: true });
+    // Pairs are resampled whole, so every resample's mean is 1. Resampling each system on
+    // its own would mix a's agent rating with b's baseline rating (5 − 1 = 4, 2 − 4 = −2),
+    // and the interval could not be a single point.
+    expect(meanDifference.bootstrap).toEqual([1, 1]);
   });
 
-  it('has no difference until both systems are rated', () => {
+  it('gives the same interval whatever order the ratings come in', () => {
+    // Differences 4, −3, 0, 2, 1, −1 for scenarios p to u.
+    const pairs: [string, number, number][] = [
+      ['p', 5, 1],
+      ['q', 1, 4],
+      ['r', 3, 3],
+      ['s', 4, 2],
+      ['t', 2, 1],
+      ['u', 2, 3],
+    ];
+    const inOrder = pairs.flatMap(([id, agent, baseline]) => [
+      rated(id, 'agent', agent),
+      rated(id, 'baseline', baseline),
+    ]);
+    const reversed = [...inOrder].reverse();
+    expect(ratingSummary(reversed, OPTIONS).meanDifference).toEqual(
+      ratingSummary(inOrder, OPTIONS).meanDifference,
+    );
+  });
+
+  it('has no difference until a scenario is rated for both systems', () => {
     expect(ratingSummary(ratings.slice(0, 3), OPTIONS).meanDifference).toEqual({
+      n: 0,
       value: null,
       bootstrap: null,
+      allSame: false,
     });
   });
 
-  it('refuses a rating outside 1 to 5 or not whole', () => {
+  it('refuses a rating outside 1 to 5 or not whole, and a plan rated twice', () => {
     for (const rating of [0, 6, 3.5])
-      expect(() => ratingSummary([{ system: 'agent', rating }], OPTIONS)).toThrow(
+      expect(() => ratingSummary([rated('a', 'agent', rating)], OPTIONS)).toThrow(
         /whole number from 1 to 5/,
       );
+    expect(() => ratingSummary([rated('a', 'agent', 4), rated('a', 'agent', 5)], OPTIONS)).toThrow(
+      /agent is rated twice for a/,
+    );
+  });
+});
+
+describe('placeCheckSummary', () => {
+  it('gives the share of wrong matches and of names the lookup missed', () => {
+    const result = placeCheckSummary(
+      [
+        { kind: 'match', right: true },
+        { kind: 'match', right: false },
+        { kind: 'match', right: true },
+        { kind: 'match', right: true },
+        { kind: 'miss', finding: 'on_map' },
+        { kind: 'miss', finding: 'elsewhere' },
+        { kind: 'miss', finding: 'nowhere' },
+        { kind: 'miss', finding: 'nowhere' },
+        { kind: 'miss', finding: 'nowhere' },
+      ],
+      OPTIONS,
+    );
+    // 1 of 4 matches wrong; Wilson for 1/4 is about [0.0456, 0.6994].
+    expect(result.wrongMatch).toMatchObject({ n: 4, count: 1, value: 0.25 });
+    expect(result.wrongMatch.wilson![1]).toBeCloseTo(0.6994, 4);
+    // 1 of 5 names not found is on the map after all.
+    expect(result.lookupMissed).toMatchObject({ n: 5, count: 1, value: 0.2 });
+    expect(result.misses).toEqual({ on_map: 1, elsewhere: 1, nowhere: 3 });
+  });
+
+  it('refuses a finding it does not know', () => {
+    expect(() =>
+      placeCheckSummary([{ kind: 'miss', finding: 'maybe' as 'nowhere' }], OPTIONS),
+    ).toThrow(/unknown finding "maybe"/);
   });
 });
 
@@ -585,27 +648,24 @@ describe('computeMetrics', () => {
     expect(metrics.cost.baseline.externalCalls).toMatchObject({ n: 0, missing: 5 });
   });
 
-  it('leaves the ratings and the matching error empty until the human provides them', () => {
+  it('leaves the ratings and the place checks empty until the human provides them', () => {
     expect(metrics.ratings).toBeNull();
-    expect(metrics.matchingError).toBeNull();
+    expect(metrics.placeChecks).toBeNull();
   });
 
-  it('reports the share of spot-checked matches that were wrong', () => {
-    const withChecks = computeMetrics({
+  it("includes the human's ratings and place checks when given", () => {
+    const withHuman = computeMetrics({
       agent,
       baseline,
-      spotChecks: [
-        { matchCorrect: true },
-        { matchCorrect: false },
-        { matchCorrect: true },
-        { matchCorrect: true },
+      placeChecks: [
+        { kind: 'match', right: false },
+        { kind: 'miss', finding: 'on_map' },
       ],
-      ratings: [{ system: 'agent', rating: 4 }],
+      ratings: [{ scenarioId: 's1', system: 'agent', rating: 4 }],
     });
-    // 1 of 4 wrong; Wilson for 1/4 is about [0.0456, 0.6994].
-    expect(withChecks.matchingError).toMatchObject({ n: 4, count: 1, value: 0.25 });
-    expect(withChecks.matchingError!.wilson![1]).toBeCloseTo(0.6994, 4);
-    expect(withChecks.ratings?.agent.n).toBe(1);
+    expect(withHuman.placeChecks?.wrongMatch).toMatchObject({ n: 1, count: 1 });
+    expect(withHuman.placeChecks?.lookupMissed).toMatchObject({ n: 1, count: 1 });
+    expect(withHuman.ratings?.agent.n).toBe(1);
   });
 
   it('refuses records that cannot be right', () => {

@@ -236,7 +236,7 @@ describe('buildReport', () => {
       '- Agent: 0 by construction. It can only use places the map returned (3 places in its final plans).',
     );
     expect(markdown).toContain('- Baseline: 50.0% (1 of 2 names, in 1 plan)');
-    expect(markdown).toContain('- Matching error: TBD (not yet checked).');
+    expect(markdown).toContain('- Name matching: TBD (not yet checked).');
   });
 
   it('reports "cannot be done", run endings, pacing and estimated travel times', () => {
@@ -273,5 +273,68 @@ describe('buildReport', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("buildReport with the human's ratings and place checks (D86)", () => {
+  const withHuman = buildReport({
+    scenarios: SCENARIOS,
+    results: RESULTS,
+    generatedAt: new Date('2026-12-18T07:30:00.000Z'),
+    model: 'openai/gpt-oss-120b',
+    human: {
+      ratings: {
+        ratings: [
+          { scenarioId: 's1', system: 'agent', rating: 4 },
+          { scenarioId: 's1', system: 'baseline', rating: 2 },
+        ],
+        onSheet: 30,
+      },
+      placeChecks: {
+        checks: [
+          { kind: 'match', right: true },
+          { kind: 'miss', finding: 'on_map' },
+          { kind: 'miss', finding: 'nowhere' },
+        ],
+        unsure: 1,
+        onSheet: 30,
+      },
+    },
+  });
+  const { markdown } = withHuman;
+
+  it('gives the counts, median and mean per system, and the paired difference', () => {
+    expect(markdown).toContain('Rated so far: 2 of 30 plans on the sheet, blind');
+    expect(markdown).toContain(
+      '| Agent | 1 | 0 | 0 | 0 | 1 | 0 | 4 | 4 | 4.00 to 4.00 (all the same) |',
+    );
+    expect(markdown).toContain(
+      '| Baseline | 1 | 0 | 1 | 0 | 0 | 0 | 2 | 2 | 2.00 to 2.00 (all the same) |',
+    );
+    expect(markdown).toContain(
+      'Difference (agent − baseline), on the 1 scenario rated for both: +2.00; bootstrap 95% ' +
+        '+2.00 to +2.00, resampling the pairs (all the same).',
+    );
+    expect(markdown).not.toContain('TBD (not yet rated)');
+  });
+
+  it('gives the share of wrong matches and of names the lookup missed', () => {
+    expect(markdown).toContain(
+      '- Name matching, checked by hand (D86): 4 of 30 places on the sheet have a verdict; ' +
+        '1 marked unsure is left out.',
+    );
+    // 0 of 1 wrong; Wilson for 0/1 is [0, 0.7935].
+    expect(markdown).toContain('  - Wrong matches: 0.0% (0 of 1); Wilson 95% 0.0% to 79.3%.');
+    expect(markdown).toContain(
+      '  - Names not found that are on the map after all: 50.0% (1 of 2);',
+    );
+    expect(markdown).toContain('0 exist but are not on the map, and 1 were found nowhere.');
+  });
+
+  it('says how much the human has done in the JSON', () => {
+    expect((withHuman.json as { human: unknown }).human).toEqual({
+      ratings: { rated: 2, onSheet: 30 },
+      placeChecks: { checked: 3, unsure: 1, onSheet: 30 },
+    });
   });
 });

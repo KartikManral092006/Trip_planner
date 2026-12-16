@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import type { HumanData, HumanPlaceChecks, HumanRatings } from './humanFiles.ts';
 import {
   type BootstrapOptions,
   computeMetrics,
@@ -10,8 +11,11 @@ import {
   type EndingShare,
   type Interval,
   type Metrics,
+  type PlaceChecks,
   type Rate,
   type RateComparison,
+  type RatingStats,
+  type RatingSummary,
   type ScenarioOutcome,
   type System,
   SYSTEMS,
@@ -214,6 +218,69 @@ function costTable(cost: Metrics['cost']): string {
   );
 }
 
+const signedNumber = (value: number) =>
+  `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(2)}`;
+
+function placeCheckLines(summary: PlaceChecks | null, human: HumanPlaceChecks | null): string[] {
+  if (summary === null || human === null)
+    return [
+      '- Name matching: TBD (not yet checked). The human checks 15 matches and 15 names not ' +
+        'found by hand (`npm run eval -- --sheets`, D86).',
+    ];
+  const share = (rate: Rate) =>
+    `${pct(rate.value)} (${rate.count} of ${rate.n}); Wilson 95% ${range(rate.wilson, (value) => pct(value))}`;
+  const given = human.checks.length + human.unsure;
+  return [
+    `- Name matching, checked by hand (D86): ${given} of ${human.onSheet} places on the ` +
+      'sheet have a verdict' +
+      (human.unsure > 0
+        ? `; ${human.unsure} marked unsure ${human.unsure === 1 ? 'is' : 'are'} left out.`
+        : '.'),
+    `  - Wrong matches: ${share(summary.wrongMatch)}. For these, the validator checked a ` +
+      'different place from the one the model meant.',
+    `  - Names not found that are on the map after all: ${share(summary.lookupMissed)}. The ` +
+      "lookup missed them, so the baseline's rate above overstates names that are not on the " +
+      `map. Of the other names not found, ${summary.misses.elsewhere} exist but are not on ` +
+      `the map, and ${summary.misses.nowhere} were found nowhere.`,
+  ];
+}
+
+function ratingLines(summary: RatingSummary | null, human: HumanRatings | null): string[] {
+  if (summary === null || human === null)
+    return [
+      'TBD (not yet rated). The human rates 15 agent and 15 baseline plans, for the same 15 ' +
+        'scenarios, without knowing which system made each (`npm run eval -- --sheets`, D86).',
+    ];
+  const row = (label: string, stats: RatingStats) => [
+    label,
+    String(stats.n),
+    ...stats.counts.map(String),
+    number(stats.median),
+    number(stats.mean, 2),
+    range(stats.bootstrap, (value) => value.toFixed(2)) + (stats.allSame ? ` (${SAME})` : ''),
+  ];
+  const difference = summary.meanDifference;
+  return [
+    `Rated so far: ${human.ratings.length} of ${human.onSheet} plans on the sheet, blind: the ` +
+      'human did not know which system made each plan.',
+    '',
+    table(
+      ['', 'Plans', '1', '2', '3', '4', '5', 'Median', 'Mean', 'Bootstrap 95% (mean)'],
+      [row('Agent', summary.agent), row('Baseline', summary.baseline)],
+    ),
+    '',
+    `Difference (agent − baseline), on the ${plural(difference.n, 'scenario')} rated for ` +
+      `both: ${difference.value === null ? '–' : signedNumber(difference.value)}; bootstrap ` +
+      `95% ${range(difference.bootstrap, signedNumber)}, resampling the pairs` +
+      (difference.allSame ? ` (${SAME})` : '') +
+      '.',
+    '',
+    '- 1 means "would not follow it" and 5 "would follow it as it is". The scale is ' +
+      'ordinal: read the counts first; the mean only summarises them.',
+    `- With ${plural(difference.n, 'scenario')} rated for both, the interval is wide.`,
+  ];
+}
+
 // --- The report ---------------------------------------------------------------------
 
 export interface Report {
@@ -228,12 +295,20 @@ export function buildReport(input: {
   generatedAt: Date;
   /** The model the runner is configured with; null when not set. */
   model: string | null;
+  /** What the human has rated and checked so far (D86); null before the sheets exist. */
+  human?: HumanData | null;
   bootstrap?: BootstrapOptions;
 }): Report {
   const bootstrap = input.bootstrap ?? DEFAULT_BOOTSTRAP;
   const collected = collect(input.scenarios, input.results);
+  const human = input.human ?? null;
   const metrics = computeMetrics(
-    { agent: collected.outcomes.agent, baseline: collected.outcomes.baseline },
+    {
+      agent: collected.outcomes.agent,
+      baseline: collected.outcomes.baseline,
+      ratings: human?.ratings?.ratings ?? null,
+      placeChecks: human?.placeChecks?.checks ?? null,
+    },
     bootstrap,
   );
   const day = input.generatedAt.toISOString().slice(0, 10);
@@ -323,7 +398,7 @@ export function buildReport(input: {
     `- Agent: 0 by construction. It can only use places the map returned (${places.agent.placesNamed} places in its final plans).`,
     `- Baseline: ${pct(places.baseline.value)} (${places.baseline.count} of ${places.baseline.places} names, in ${plural(places.baseline.plans, 'plan')}); bootstrap 95% ` +
       `${range(places.baseline.bootstrap, (value) => pct(value))}, resampling whole plans${places.baseline.allSame ? ` (${SAME})` : ''}.`,
-    '- Matching error: TBD (not yet checked). The human spot-checks baseline matches by hand (step 4c).',
+    ...placeCheckLines(metrics.placeChecks, human?.placeChecks ?? null),
     '',
     '## Validator errors (plans saved for possible scenarios)',
     '',
@@ -365,7 +440,7 @@ export function buildReport(input: {
     '',
     '## Human ratings',
     '',
-    'TBD (not yet rated). The human rates 15 agent and 15 baseline plans without knowing which system made each (step 4c).',
+    ...ratingLines(metrics.ratings, human?.ratings ?? null),
     '',
     '## Data',
     '',
@@ -389,6 +464,18 @@ export function buildReport(input: {
       travelEstimates: collected.travelEstimates,
       baselineModels: collected.baselineModels,
       unknownResults: collected.unknownResults,
+      human: {
+        ratings: human?.ratings
+          ? { rated: human.ratings.ratings.length, onSheet: human.ratings.onSheet }
+          : null,
+        placeChecks: human?.placeChecks
+          ? {
+              checked: human.placeChecks.checks.length,
+              unsure: human.placeChecks.unsure,
+              onSheet: human.placeChecks.onSheet,
+            }
+          : null,
+      },
       metrics,
     },
   };
