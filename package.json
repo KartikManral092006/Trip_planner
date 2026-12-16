@@ -15,7 +15,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "npm run typecheck --workspaces && tsc --noEmit -p eval",
-    "test": "npm run test --workspaces"
+    "test": "npm run test --workspaces",
+    "eval": "node --env-file-if-exists=.env eval/run.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

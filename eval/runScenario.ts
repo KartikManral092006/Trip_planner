@@ -258,7 +258,7 @@ export interface BaselineScored {
 /** Scores an answered question; throws if the map fails, so the runner can try again. */
 export async function scoreBaselineFor(
   deps: EvalDeps,
-  trip: ScenarioTrip,
+  trip: Pick<ScenarioTrip, 'tripId'>,
   asked: BaselineAsked,
 ): Promise<BaselineScored | null> {
   if (asked.answer.status !== 'answered' || asked.answer.plan === null) return null;

@@ -1843,7 +1843,7 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
 
 - **One trip per system per scenario,** made through the app's services as in D81 and
   named by scenario, system and attempt. Neither system sees the other's plan.
-- **Trips, runs and plans go in the evaluation's database** (`tripwise_eval`, step 4b).
+- **Trips, runs and plans go in the evaluation's database** (`tripwise_eval`, D85).
   **The cache and the pacing slots stay in the app's main database (decided by the
   human).** The app and the evaluation then share one queue per service, so Nominatim's
   1 request a second holds for both together, and each reuses the other's cached answers.
@@ -1854,7 +1854,7 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   shared slot. Waiting after the reservation would let an app request slip in between,
   and the wait would count against the 10 s request timeout. The app's clients take an
   optional hook for this (`wrapLimiter`); without it nothing changes. Only one evaluation
-  runs at a time (enforced in step 4b), so the 15 s pacer lives in the process.
+  runs at a time (a lock, D85), so the 15 s pacer lives in the process.
 - **The agent gets 675 s instead of 600 s (decided by the human):** at most 5 searches,
   each waiting up to 15 s, where the app waits about 1 s. Real runs took 5.6 to 9.3
   minutes (D48, D55, D56), so the pacing alone could push a run over the limit. Each
@@ -1886,6 +1886,62 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   question, the agent counting only Groq, the baseline's waits unbounded, not retried or
   not reported, its error kind lost, a failed question counted as a model call, the
   evaluation's services keeping 600 s, and trips not named by system.
+
+### D85. The evaluation's command, `npm run eval`
+
+- **Three modes.** With no option it does one day's work, then writes the report.
+  `--check` checks the setup and shows today's plan; it sends nothing to Groq or the map.
+  `--report` rebuilds the report from the saved results only. `--scenarios <file>` reads
+  another file (default `eval/scenarios.json`, which the human writes). It reads `.env`
+  like the server (`--env-file-if-exists`); errors name variables, never their values.
+- **Its own database, named from the app's:** the app's database name plus `_eval`,
+  unless `EVAL_DATABASE_URL` is set. Either way the name must end in `_eval`, so the
+  evaluation can never write its trips and accounts into the app's data. The command
+  creates the database if it is missing and applies the migrations each time.
+- **One evaluation at a time:** an advisory lock in the app's main database, held by its
+  own connection for the whole run. A second `npm run eval` stops with a message. D84's
+  in-process 15 s pacer is only correct because of this.
+- **Results: one JSON file per scenario** in `eval/results/runs/`, holding every attempt
+  of both systems. Each change is written to a temporary file and renamed, so a crash
+  never leaves half a file, and a stopped run carries on where it left off. An attempt is
+  saved before it starts: one with no result when the run comes back counts as stopped and
+  is tried again (D84). Runs left "running" in the database are closed on start.
+- **Edited scenarios are refused.** Each file keeps a hash of the scenario as it ran (key
+  order ignored). If the scenario changes, the run stops and names it; removing its file
+  runs the new version from scratch. A report then never mixes two versions.
+- **A fixed shuffled order** (seed 20261216, sorted by ID first, so the file's order does
+  not matter). The early days then mix easy, tight and impossible scenarios, so partial
+  results are not all of one kind.
+- **Each day pairs the systems:** the baseline, then the agent, on the same scenario and
+  day. Trip dates count from the day of the attempt, so both plan the same dates (an
+  attempt retried on a later day gets later dates). A new baseline question is only asked
+  when the agent can run too, or is already done. An answer saved but not yet scored is
+  scored first, without asking again.
+- **The daily cap counts the app's runs (D57):** 2 agent runs a day in UTC, the app's and
+  the evaluation's together, because both spend the same Groq quota. So 30 scenarios take
+  at least 15 days of runs, more on days the app is used.
+- **The day stops early,** saving what was done, when Groq's quota runs out (D84), when the
+  map service fails while scoring (the answer is scored on a later day), or at Ctrl-C (the
+  current run is stopped and tried again; a second Ctrl-C quits at once).
+- **The report:** `eval/results/report-<day>.md` and `.json`, rebuilt from every result
+  each time. It says how many attempts are counted, to retry, not scored or not started,
+  and the reasons attempts were not counted; it warns when results are partial; then the
+  D83 metrics with their intervals and how to read them, the agent's pacing wait, the
+  share of plans with estimated travel times (routing is still refused with 403), and the
+  same data credits as the app's footer. The matching error and the human ratings read
+  "TBD (not yet checked)" and "TBD (not yet rated)" until step 4c.
+- **Tests:** the settings (5), the results files (7), the database and lock (3, on a
+  scratch database the test drops), the day's work (10, with the fake model and recorded
+  places) and the report (7, on hand-made results). Breaking the code on purpose made a
+  test fail each time, 16 of 16: the baseline asked when the agent cannot run, the app's
+  runs not counted, a quota failure not ending the day, an answer asked again instead of
+  scored, a stopped attempt left open, Ctrl-C ignored, edited scenarios run, the order
+  following the file, a map failure crashing the day, a retry reason ignored, the hash
+  depending on key order, uncounted attempts not reported, the agent's travel estimates
+  ignored, no warning on partial results, an evaluation database without `_eval`, and a
+  lock that lets two run. The command itself has no unit test; it was run by hand: a wrong
+  option, a missing scenario file, and `--check` on the example scenarios, which created
+  and migrated `tripwise_eval` and sent nothing.
 
 ## Provider rules applied
 
