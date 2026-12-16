@@ -127,7 +127,6 @@ export function createEvalClients(deps: {
   mainPrisma: PrismaClient;
   logger: Logger;
   userAgent: string;
-  orsApiKey: string | undefined;
   groqApiKey: string;
   model: string;
   fetch?: typeof globalThis.fetch;
@@ -139,7 +138,10 @@ export function createEvalClients(deps: {
     prisma: deps.mainPrisma,
     logger: deps.logger,
     userAgent: deps.userAgent,
-    orsApiKey: deps.orsApiKey,
+    // Estimates only, so every scenario runs under the same conditions, even if
+    // openrouteservice starts accepting the key halfway through (D89).
+    orsApiKey: undefined,
+    estimatesOnly: true,
     fetch,
     wrapLimiter: (provider, limiter) =>
       provider === 'nominatim'

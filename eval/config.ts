@@ -23,7 +23,6 @@ const evalEnvSchema = z.object({
   ),
   APP_NAME: z.string().trim().min(1),
   CONTACT_EMAIL: z.email(),
-  ORS_API_KEY: optionalNonEmpty,
   // Needed to run, not to check the setup or rebuild the report.
   GROQ_API_KEY: optionalNonEmpty,
   LLM_MODEL: optionalNonEmpty,
@@ -39,7 +38,6 @@ export interface EvalConfig {
   evalDatabaseName: string;
   appName: string;
   contactEmail: string;
-  orsApiKey: string | undefined;
   groqApiKey: string | undefined;
   model: string | undefined;
 }
@@ -74,7 +72,6 @@ export function loadEvalConfig(env: Record<string, string | undefined>): EvalCon
     evalDatabaseName: name,
     appName: values.APP_NAME,
     contactEmail: values.CONTACT_EMAIL,
-    orsApiKey: values.ORS_API_KEY,
     groqApiKey: values.GROQ_API_KEY,
     model: values.LLM_MODEL,
   };

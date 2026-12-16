@@ -9,7 +9,9 @@ import {
 } from '../../../eval/providers.ts';
 import { AGENT_SETTINGS } from '../../src/agent/settings.ts';
 import { createLogger } from '../../src/lib/logger.ts';
+import { createLiveProviders } from '../../src/providers/live.ts';
 import type { Limiter } from '../../src/providers/rateLimiter.ts';
+import { estimateLeg } from '../../src/providers/routing.ts';
 import { fakeFetch, fixtureBody, jsonResponse } from '../helpers/fakeFetch.ts';
 import { disconnect, resetDatabase, testPrisma } from '../helpers/testApp.ts';
 
@@ -151,7 +153,6 @@ describe('createEvalClients', () => {
       mainPrisma: testPrisma(),
       logger: createLogger({ silent: true }),
       userAgent: 'Tripwise-test/0 (test@example.invalid)',
-      orsApiKey: undefined,
       groqApiKey: 'test-key',
       model: 'openai/gpt-oss-120b',
       fetch: fake.fetch,
@@ -182,5 +183,47 @@ describe('createEvalClients', () => {
     // The answers went to the database it was given: the main one, not the evaluation's.
     expect(await testPrisma().apiCache.count({ where: { provider: 'nominatim' } })).toBe(2);
     expect(await testPrisma().providerSlot.count({ where: { provider: 'nominatim' } })).toBe(1);
+  });
+
+  // Two places in Kyoto, about 1.6 km apart.
+  const from = { placeId: 'a', lat: 35.0116, lon: 135.7681 };
+  const to = { placeId: 'b', lat: 35.0039, lon: 135.7835 };
+  const quietLogger = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() });
+
+  it('estimates every travel time and never calls openrouteservice (D89)', async () => {
+    const fake = fakeFetch();
+    const logger = quietLogger();
+    const clients = createEvalClients({
+      mainPrisma: testPrisma(),
+      logger,
+      userAgent: 'Tripwise-test/0 (test@example.invalid)',
+      groqApiKey: 'test-key',
+      model: 'openai/gpt-oss-120b',
+      fetch: fake.fetch,
+    });
+    for (const profile of ['driving', 'walking'] as const)
+      expect(await clients.providers.routing.travel(from, to, profile)).toEqual(
+        estimateLeg(from, to, profile),
+      );
+    expect(fake.calls).toEqual([]);
+    expect(clients.counter.byHost()).toEqual({});
+    // Not the app's "key is not set" warning: the evaluation leaves the key out on purpose.
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('ignores a routing key the app would use, when asked for estimates only', async () => {
+    const fake = fakeFetch();
+    const providers = createLiveProviders({
+      prisma: testPrisma(),
+      logger: quietLogger(),
+      userAgent: 'Tripwise-test/0 (test@example.invalid)',
+      orsApiKey: 'ors-test-key',
+      estimatesOnly: true,
+      fetch: fake.fetch,
+    });
+    expect(await providers.routing.travel(from, to, 'driving')).toEqual(
+      estimateLeg(from, to, 'driving'),
+    );
+    expect(fake.calls).toEqual([]);
   });
 });

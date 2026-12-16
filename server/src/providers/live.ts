@@ -81,6 +81,11 @@ export function createLiveProviders(deps: {
   userAgent: string;
   /** Without a key every travel time is an estimate (allowed outside production only). */
   orsApiKey: string | undefined;
+  /**
+   * Every travel time a straight-line estimate, and openrouteservice never called: the
+   * evaluation's fixed conditions (D89). The key, if any, is ignored.
+   */
+  estimatesOnly?: boolean;
   fetch?: typeof globalThis.fetch;
   wrapLimiter?: WrapLimiter;
 }): Providers {
@@ -90,7 +95,8 @@ export function createLiveProviders(deps: {
   const cache = createPostgresCache(prisma);
   const store = createPostgresSlotStore(prisma);
 
-  if (orsApiKey === undefined) {
+  const estimatesOnly = deps.estimatesOnly === true;
+  if (orsApiKey === undefined && !estimatesOnly) {
     logger.warn('ORS_API_KEY is not set: every travel time will be a straight-line estimate');
   }
 
@@ -112,7 +118,7 @@ export function createLiveProviders(deps: {
     weather: openMeteo(http, cache, store, userAgent, wrap),
     // Any routing failure (outage, quota, no route) becomes a marked estimate.
     routing:
-      orsApiKey === undefined
+      estimatesOnly || orsApiKey === undefined
         ? estimateOnlyRouting
         : withEstimateFallback(
             createOrsRouting({

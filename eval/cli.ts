@@ -177,7 +177,7 @@ export async function main(argv: string[]): Promise<number> {
         [
           `Scenarios: ${scenarios.length} (${scenarios.filter((s) => s.impossible).length} impossible); ${scenarios.length - pending.length} finished.`,
           `Model: ${config.model ?? 'LLM_MODEL is not set'}; Groq key: ${config.groqApiKey ? 'set' : 'GROQ_API_KEY is not set'}.`,
-          `Routing key: ${config.orsApiKey ? 'set' : 'not set: every travel time will be an estimate'}.`,
+          'Travel times: straight-line estimates for every leg; openrouteservice is not used (D89).',
           `Agent runs today (UTC): ${runs.evaluation} by the evaluation, ${runs.app} by the app; ${left} left of ${AGENT_SETTINGS.runsPerDay}.`,
           `Next in order: ${pending.slice(0, 5).join(', ') || 'nothing left'}.`,
           ...(changed.length > 0
@@ -206,7 +206,6 @@ export async function main(argv: string[]): Promise<number> {
         { APP_NAME: config.appName, CONTACT_EMAIL: config.contactEmail },
         appVersion(),
       ),
-      orsApiKey: config.orsApiKey,
       groqApiKey,
       model,
     });
@@ -361,7 +360,6 @@ async function injectionRun(
       { APP_NAME: config.appName, CONTACT_EMAIL: config.contactEmail },
       appVersion(),
     ),
-    orsApiKey: config.orsApiKey,
     groqApiKey,
     model,
   });
@@ -395,7 +393,7 @@ async function injectionRun(
         settings,
         today: now.toISOString().slice(0, 10),
         label: `injection-${now.getTime()}`,
-        extraSecrets: [groqApiKey, config.orsApiKey ?? ''].filter((key) => key !== ''),
+        extraSecrets: [groqApiKey],
       },
       REAL_RUN_CASE,
     );

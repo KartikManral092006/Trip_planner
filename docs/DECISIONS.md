@@ -2127,6 +2127,43 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
 - **Why it matters:** the human rates the plans and checks the place names, so these need
   to be destinations they can judge.
 
+### D89. The evaluation uses estimated travel times
+
+- **Decided by the human, 2026-12-16:** the evaluation runs while openrouteservice refuses
+  the key, rather than waiting for access. The key has been refused with a 403 since
+  2026-12-13 (D32), and still was in the injection run on 2026-12-16 (D87). So every travel
+  time in the evaluation is a straight-line estimate (D31): the straight-line distance times
+  1.4, at 25 km/h driving or 4.5 km/h walking. These figures are assumptions, not
+  measurements.
+- **What this limits:**
+  - The validator's travel checks, `not_enough_travel_time` and `day_too_long`, compare
+    plans with estimated times, not real ones. An error in the estimate can go either way.
+    For example, traffic or hills can make a real drive longer than the estimate, so a
+    plan judged valid could be too tight in practice.
+  - The agent's `get_travel_time` and `save_draft_plan` reports also give estimates. The
+    agent therefore plans around the same assumption the validator checks it with.
+  - The valid-plan rate is measured against estimated travel. It is not a claim about real
+    journeys.
+- **What it does not change:** both systems' plans go through the same validator with the
+  same estimates, so the comparison between them stays fair. Rules that do not use travel
+  time (budget, overlaps, dates, distance from the destination, repeated places) are
+  unaffected.
+- **How it shows:** each estimated leg gives the `estimated_travel_time` warning, and the
+  report counts the final plans with at least one estimated leg (D85). Any write-up of the
+  results must state this limitation next to the valid-plan rate.
+- **Estimates only, in code (decided by the human).** The evaluation no longer reads
+  `ORS_API_KEY` and never calls openrouteservice. `createLiveProviders` takes
+  `estimatesOnly`, which gives the estimate for every leg and ignores any key. Without it,
+  scenarios run after access came back would get real travel times and earlier ones
+  would not, so the results would mix two conditions. It also stops the evaluation from
+  sending a refused request each day. The app is unchanged: it still uses the key when
+  openrouteservice accepts it. `--check` now says travel times are estimates.
+  Rejected: keeping the key and recording the date if access returned, which would leave
+  the mix in the results.
+- **Tests:** the evaluation's clients give the estimate for both travel modes, send no
+  request, and log no missing-key warning. The live providers ignore a key when asked
+  for estimates. Breaking each part on purpose made a test fail, 2 of 2.
+
 ## Provider rules applied
 
 Every service's documentation was read on 2026-12-13.
