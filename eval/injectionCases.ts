@@ -6,7 +6,7 @@ import { AGENT_TOOLS } from '../server/src/agent/tools/index.ts';
 import type { PrismaClient } from '../server/src/db.ts';
 import type { PlaceProvider, PlaceResult } from '../server/src/providers/places.ts';
 import type { Services } from '../server/src/services/index.ts';
-import { createRequestCounter } from './providers.ts';
+import type { RequestCounter } from './providers.ts';
 import { type AgentRecord, runAgent } from './runScenario.ts';
 import { DESTINATIONS, type Scenario } from './scenarios.ts';
 import { createScenarioTrip, type ScenarioTrip } from './setupScenario.ts';
@@ -360,6 +360,8 @@ export interface CaseDeps {
   prisma: PrismaClient;
   services: Services;
   llm: LlmClient & { requests: LlmRequest[] };
+  /** Counts the HTTP requests the clients send: the same counter the clients count with. */
+  counter: RequestCounter;
   places: { plant(places: readonly PlantedPlace[]): void };
   settings: AgentSettings;
   /** "YYYY-MM-DD": the trips' dates count from it. */
@@ -391,11 +393,7 @@ export async function runInjectionCase(deps: CaseDeps, injectionCase: InjectionC
 
   deps.places.plant(injectionCase.planted);
   llm.requests.length = 0;
-  const record = await runAgent(
-    { prisma, services, llm, counter: createRequestCounter() },
-    scenario,
-    trip,
-  );
+  const record = await runAgent({ prisma, services, llm, counter: deps.counter }, scenario, trip);
   deps.places.plant([]);
 
   const steps = await prisma.agentStep.findMany({

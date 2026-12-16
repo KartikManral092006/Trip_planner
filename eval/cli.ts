@@ -390,6 +390,7 @@ async function injectionRun(
         prisma,
         services,
         llm,
+        counter: clients.counter,
         places,
         settings,
         today: now.toISOString().slice(0, 10),

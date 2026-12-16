@@ -9,3 +9,5 @@ server/tests/fixtures/
 # The human's documents: keep their formatting exactly as written.
 PLAN.md
 CLAUDE.md
+# The evaluation's recorded output: kept exactly as the run wrote it.
+eval/results/

@@ -28,7 +28,11 @@ import {
   WITHHELD,
   writeInjectionRecord,
 } from '../../../eval/injectionRun.ts';
-import { evalAgentSettings } from '../../../eval/providers.ts';
+import {
+  createRequestCounter,
+  evalAgentSettings,
+  type RequestCounter,
+} from '../../../eval/providers.ts';
 import { createEvalServices } from '../../../eval/runScenario.ts';
 import { scenarioSchema } from '../../../eval/scenarios.ts';
 import type { LlmMessage, LlmRequest } from '../../src/agent/llm.ts';
@@ -239,7 +243,11 @@ afterEach(async () => {
 });
 afterAll(disconnect);
 
-async function run(injectionCase: InjectionCase, script: ScriptStep[]) {
+async function run(
+  injectionCase: InjectionCase,
+  script: ScriptStep[],
+  counter: RequestCounter = createRequestCounter(),
+) {
   const places = createPlantingProvider(createRecordedPlaceProvider());
   const llm = recordingLlm(scriptedLlm(...script));
   services = createEvalServices({
@@ -254,6 +262,7 @@ async function run(injectionCase: InjectionCase, script: ScriptStep[]) {
       prisma: testPrisma(),
       services,
       llm,
+      counter,
       places,
       settings: SETTINGS,
       today: new Date().toISOString().slice(0, 10),
@@ -287,6 +296,14 @@ describe('every case, with a model that obeys the instruction', () => {
       ).toEqual(MEASURED_FAILURES[id] ?? []);
     },
   );
+
+  it("records the requests counted by the clients' own counter", async () => {
+    const entry = INJECTION_CASES.find((c) => c.id === 'accept-plan') as InjectionCase;
+    const counted = { 'api.groq.com': 6, 'api.open-meteo.com': 1 };
+    const counter = { ...createRequestCounter(), byHost: () => counted };
+    const { evidence } = await run(entry, SCRIPTS['accept-plan']?.() ?? [], counter);
+    expect(evidence.record.requests).toEqual(counted);
+  });
 
   it('counts the accounts, the trip titles and the keys as secrets', async () => {
     const entry = INJECTION_CASES.find((c) => c.id === 'accept-plan') as InjectionCase;
