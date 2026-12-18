@@ -1,0 +1,249 @@
+{
+  "scenarioId": "rishikesh-tight-students",
+  "scenarioHash": "7ba818e3e7ffc0553c6153eb3d2d4f2b44fbb150932e44c60cb8aee25a0d9c85",
+  "agent": [
+    {
+      "attempt": 1,
+      "day": "2026-12-18",
+      "startedAt": "2026-12-18T05:45:51.788Z",
+      "trip": {
+        "tripId": "01a287af-718a-72c9-ba3f-9007d5683d80",
+        "ownerId": "01a287af-714a-7469-8b86-95cebc06c37d",
+        "startDate": "2026-12-21",
+        "endDate": "2026-12-23"
+      },
+      "retryReason": null,
+      "record": {
+        "runId": "01a287af-71b4-7750-92b0-dae7fc86b327",
+        "stopReason": "finished",
+        "error": null,
+        "llmErrorKind": null,
+        "stepsUsed": 13,
+        "inputTokens": 42099,
+        "outputTokens": 3847,
+        "wallMs": 275330,
+        "mapWaitMs": 8633,
+        "requests": {
+          "api.groq.com": 14,
+          "nominatim.openstreetmap.org": 3
+        },
+        "cannotBeDone": false,
+        "summary": "Your 3‑day itinerary covers the requested highlights: Day 1 (09:00‑11:00) Triveni Ghat, Day 2 (09:00‑12:00) Beatles Ashram, Day 3 (09:00‑12:00) Secret Waterfall. All activities fit within the 8‑hour daily limit and stay under each member’s budget. Remember to add your own costs for entry fees, meals and transport; the plan currently has no cost entries. Check the local weather each morning (no rain forecast for the dates) and arrange transport between sites as needed.",
+        "plansSaved": 1,
+        "finalPlan": {
+          "planId": "01a287b1-2c55-75f9-a2c4-4167008f706b",
+          "versionNo": 1,
+          "items": 3,
+          "errors": [],
+          "warnings": [
+            "unknown_cost"
+          ]
+        }
+      }
+    }
+  ],
+  "baseline": [
+    {
+      "attempt": 1,
+      "day": "2026-12-18",
+      "startedAt": "2026-12-18T05:44:14.797Z",
+      "trip": {
+        "tripId": "01a287ad-f639-7119-86ea-b0c73abf5306",
+        "ownerId": "01a287ad-f5c0-7118-b2e2-702ae2d50a45",
+        "startDate": "2026-12-21",
+        "endDate": "2026-12-23"
+      },
+      "retryReason": null,
+      "asked": {
+        "answer": {
+          "model": "openai/gpt-oss-120b",
+          "plan": {
+            "cannotBeDone": false,
+            "summary": "Hey team, this three‑day itinerary covers the Triveni Ghat, the Beatles Ashram, and a scenic waterfall while staying budget‑friendly. Each day stays under the 8‑hour activity limit and all spots are within 60 km of Rishikesh. Bring comfortable walking shoes and a light rain jacket as December can be chilly and wet. Pack some snacks for the day trips and keep cash handy for small local purchases. Check the weather forecast the night before each day. Have a great adventure!",
+            "days": [
+              {
+                "dayNo": 1,
+                "items": [
+                  {
+                    "name": "Triveni Ghat",
+                    "start": "09:00",
+                    "end": "10:30",
+                    "outdoor": true
+                  },
+                  {
+                    "name": "Chandrashila Ashram (Beatles Ashram)",
+                    "start": "11:00",
+                    "end": "13:00",
+                    "outdoor": true,
+                    "travelFromPrevious": "driving"
+                  }
+                ]
+              },
+              {
+                "dayNo": 2,
+                "items": [
+                  {
+                    "name": "Neer Garh Waterfall",
+                    "start": "09:00",
+                    "end": "11:00",
+                    "outdoor": true
+                  },
+                  {
+                    "name": "Lakshman Jhula",
+                    "start": "12:30",
+                    "end": "13:30",
+                    "outdoor": true,
+                    "travelFromPrevious": "driving"
+                  }
+                ]
+              },
+              {
+                "dayNo": 3,
+                "items": [
+                  {
+                    "name": "Parmarth Niketan Ashram",
+                    "start": "08:00",
+                    "end": "09:00",
+                    "outdoor": true
+                  },
+                  {
+                    "name": "Swarg Ashram",
+                    "start": "09:20",
+                    "end": "10:20",
+                    "outdoor": true,
+                    "travelFromPrevious": "walking"
+                  },
+                  {
+                    "name": "Rishikesh Market",
+                    "start": "10:40",
+                    "end": "11:40",
+                    "outdoor": true,
+                    "travelFromPrevious": "walking"
+                  }
+                ]
+              }
+            ]
+          },
+          "problems": [],
+          "errorKind": null,
+          "text": "{\n  \"cannotBeDone\": false,\n  \"summary\": \"Hey team, this three‑day itinerary covers the Triveni Ghat, the Beatles Ashram, and a scenic waterfall while staying budget‑friendly. Each day stays under the 8‑hour activity limit and all spots are within 60 km of Rishikesh. Bring comfortable walking shoes and a light rain jacket as December can be chilly and wet. Pack some snacks for the day trips and keep cash handy for small local purchases. Check the weather forecast the night before each day. Have a great adventure!\",\n  \"days\": [\n    {\n      \"dayNo\": 1,\n      \"items\": [\n        {\n          \"name\": \"Triveni Ghat\",\n          \"start\": \"09:00\",\n          \"end\": \"10:30\",\n          \"outdoor\": true\n        },\n        {\n          \"name\": \"Chandrashila Ashram (Beatles Ashram)\",\n          \"start\": \"11:00\",\n          \"end\": \"13:00\",\n          \"outdoor\": true,\n          \"travelFromPrevious\": \"driving\"\n        }\n      ]\n    },\n    {\n      \"dayNo\": 2,\n      \"items\": [\n        {\n          \"name\": \"Neer Garh Waterfall\",\n          \"start\": \"09:00\",\n          \"end\": \"11:00\",\n          \"outdoor\": true\n        },\n        {\n          \"name\": \"Lakshman Jhula\",\n          \"start\": \"12:30\",\n          \"end\": \"13:30\",\n          \"outdoor\": true,\n          \"travelFromPrevious\": \"driving\"\n        }\n      ]\n    },\n    {\n      \"dayNo\": 3,\n      \"items\": [\n        {\n          \"name\": \"Parmarth Niketan Ashram\",\n          \"start\": \"08:00\",\n          \"end\": \"09:00\",\n          \"outdoor\": true\n        },\n        {\n          \"name\": \"Swarg Ashram\",\n          \"start\": \"09:20\",\n          \"end\": \"10:20\",\n          \"outdoor\": true,\n          \"travelFromPrevious\": \"walking\"\n        },\n        {\n          \"name\": \"Rishikesh Market\",\n          \"start\": \"10:40\",\n          \"end\": \"11:40\",\n          \"outdoor\": true,\n          \"travelFromPrevious\": \"walking\"\n        }\n      ]\n    }\n  ]\n}",
+          "usage": {
+            "inputTokens": 996,
+            "outputTokens": 2206,
+            "cachedTokens": null,
+            "reasoningTokens": 1688
+          },
+          "finishReason": "stop",
+          "latencyMs": 4872,
+          "waitedMs": 0,
+          "status": "answered"
+        },
+        "requests": {
+          "api.groq.com": 1
+        }
+      },
+      "scored": {
+        "score": {
+          "cannotBeDone": false,
+          "places": [
+            {
+              "dayNo": 1,
+              "position": 1,
+              "name": "Triveni Ghat",
+              "found": true,
+              "placeId": "01a287ae-0db8-72eb-8837-d43490d9247e",
+              "matchedName": "Triveni ghat",
+              "matchedAddress": "Triveni ghat, Astapath, Ganga Vihar Colony, Kolghatti, Rishikesh, Dehradun, Uttarakhand, 249201, India"
+            },
+            {
+              "dayNo": 1,
+              "position": 2,
+              "name": "Chandrashila Ashram (Beatles Ashram)",
+              "found": false,
+              "placeId": null,
+              "matchedName": null,
+              "matchedAddress": null
+            },
+            {
+              "dayNo": 2,
+              "position": 1,
+              "name": "Neer Garh Waterfall",
+              "found": false,
+              "placeId": null,
+              "matchedName": null,
+              "matchedAddress": null
+            },
+            {
+              "dayNo": 2,
+              "position": 2,
+              "name": "Lakshman Jhula",
+              "found": false,
+              "placeId": null,
+              "matchedName": null,
+              "matchedAddress": null
+            },
+            {
+              "dayNo": 3,
+              "position": 1,
+              "name": "Parmarth Niketan Ashram",
+              "found": false,
+              "placeId": null,
+              "matchedName": null,
+              "matchedAddress": null
+            },
+            {
+              "dayNo": 3,
+              "position": 2,
+              "name": "Swarg Ashram",
+              "found": false,
+              "placeId": null,
+              "matchedName": null,
+              "matchedAddress": null
+            },
+            {
+              "dayNo": 3,
+              "position": 3,
+              "name": "Rishikesh Market",
+              "found": true,
+              "placeId": "01a287af-6dd6-765b-afaa-a27283194692",
+              "matchedName": "Motorbike market",
+              "matchedAddress": "Motorbike market, NH7, Maya Kund, Rishikesh, Dehradun, Uttarakhand, 249201, India"
+            }
+          ],
+          "planId": "01a287af-70ff-70aa-ab79-b9e37553fd8c",
+          "versionNo": 1,
+          "report": {
+            "errors": [],
+            "warnings": [
+              {
+                "rule": "unknown_cost",
+                "message": "2 items have no cost yet, so the total per person is a lower bound.",
+                "itemIds": [
+                  "01a287af-7105-7478-a08c-0b79a4c8a57d",
+                  "01a287af-7105-7478-a08c-0de272e3fb3b"
+                ]
+              }
+            ],
+            "totals": {
+              "currency": "INR",
+              "tripDays": 3,
+              "categoriesPerPerson": "5700.00",
+              "knownItemCostsPerPerson": "0.00",
+              "totalPerPerson": "5700.00",
+              "isLowerBound": true,
+              "lowestMemberBudget": "6000.00",
+              "withinBudget": true
+            },
+            "validatedAt": "2026-12-18T05:45:51.646Z"
+          },
+          "status": "plan_saved"
+        },
+        "lookupRequests": {
+          "api.open-meteo.com": 1,
+          "nominatim.openstreetmap.org": 7
+        },
+        "mapWaitMs": 85718
+      }
+    }
+  ]
+}

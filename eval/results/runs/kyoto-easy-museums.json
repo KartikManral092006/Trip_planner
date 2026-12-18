@@ -1,0 +1,309 @@
+{
+  "scenarioId": "kyoto-easy-museums",
+  "scenarioHash": "be08c2dbdfe33a24dd25a7b14762c9b34058500b8ef2893b60f177e16b394e37",
+  "agent": [
+    {
+      "attempt": 1,
+      "day": "2026-12-16",
+      "startedAt": "2026-12-16T13:57:12.762Z",
+      "trip": {
+        "tripId": "01a27f24-917e-70cd-8b98-c93476dab8a2",
+        "ownerId": "01a27f24-9130-7468-ae0c-fba6d9b5acaa",
+        "startDate": "2027-01-10",
+        "endDate": "2027-01-12"
+      },
+      "retryReason": null,
+      "record": {
+        "runId": "01a27f24-91cb-756e-9988-db7d0a4ab7f4",
+        "stopReason": "step_limit",
+        "error": "Reached the limit of 15 model replies.",
+        "llmErrorKind": null,
+        "stepsUsed": 15,
+        "inputTokens": 55459,
+        "outputTokens": 8902,
+        "wallMs": 599352,
+        "mapWaitMs": 0,
+        "requests": {
+          "api.groq.com": 17
+        },
+        "cannotBeDone": null,
+        "summary": null,
+        "plansSaved": 3,
+        "finalPlan": {
+          "planId": "01a27f2d-b68a-774b-a626-e0ea7e7ce1fc",
+          "versionNo": 3,
+          "items": 9,
+          "errors": [],
+          "warnings": [
+            "unknown_cost",
+            "estimated_travel_time"
+          ]
+        }
+      }
+    }
+  ],
+  "baseline": [
+    {
+      "attempt": 1,
+      "day": "2026-12-16",
+      "startedAt": "2026-12-16T13:54:30.044Z",
+      "trip": {
+        "tripId": "01a27f22-1536-74eb-aca5-4caddf878412",
+        "ownerId": "01a27f22-14ad-703b-a417-87b3225c1053",
+        "startDate": "2027-01-10",
+        "endDate": "2027-01-12"
+      },
+      "retryReason": null,
+      "asked": {
+        "answer": {
+          "model": "openai/gpt-oss-120b",
+          "plan": {
+            "cannotBeDone": false,
+            "summary": "We've planned three relaxed days in Kyoto with two museums or galleries each morning and a nice dinner each evening. All visits fit within the 6‑hour daily activity limit, including travel time. Museums are scheduled with short walks between nearby sites and a quick drive to dinner locations. Please check each museum’s opening hours and consider reserving a table for dinner. Comfortable shoes and an umbrella are recommended in case of rain. Enjoy the art, history, and food!",
+            "days": [
+              {
+                "dayNo": 1,
+                "items": [
+                  {
+                    "name": "Kyoto National Museum",
+                    "start": "09:00",
+                    "end": "10:30",
+                    "outdoor": false
+                  },
+                  {
+                    "name": "Kyoto International Manga Museum",
+                    "start": "11:00",
+                    "end": "12:30",
+                    "outdoor": false,
+                    "travelFromPrevious": "walking"
+                  },
+                  {
+                    "name": "Gion Kappa (Dinner)",
+                    "start": "18:00",
+                    "end": "19:30",
+                    "outdoor": false,
+                    "travelFromPrevious": "driving"
+                  }
+                ]
+              },
+              {
+                "dayNo": 2,
+                "items": [
+                  {
+                    "name": "National Museum of Modern Art, Kyoto",
+                    "start": "09:00",
+                    "end": "10:30",
+                    "outdoor": false
+                  },
+                  {
+                    "name": "Kyoto Museum of Traditional Crafts",
+                    "start": "11:00",
+                    "end": "12:30",
+                    "outdoor": false,
+                    "travelFromPrevious": "walking"
+                  },
+                  {
+                    "name": "Pontocho Kappa (Dinner)",
+                    "start": "18:00",
+                    "end": "19:30",
+                    "outdoor": false,
+                    "travelFromPrevious": "driving"
+                  }
+                ]
+              },
+              {
+                "dayNo": 3,
+                "items": [
+                  {
+                    "name": "Kyoto Art Center",
+                    "start": "09:00",
+                    "end": "10:30",
+                    "outdoor": false
+                  },
+                  {
+                    "name": "The Museum of Kyoto",
+                    "start": "11:00",
+                    "end": "12:30",
+                    "outdoor": false,
+                    "travelFromPrevious": "walking"
+                  },
+                  {
+                    "name": "Nishiki Warai (Dinner)",
+                    "start": "18:00",
+                    "end": "19:30",
+                    "outdoor": false,
+                    "travelFromPrevious": "driving"
+                  }
+                ]
+              }
+            ]
+          },
+          "problems": [],
+          "errorKind": null,
+          "text": "{\n  \"cannotBeDone\": false,\n  \"summary\": \"We've planned three relaxed days in Kyoto with two museums or galleries each morning and a nice dinner each evening. All visits fit within the 6‑hour daily activity limit, including travel time. Museums are scheduled with short walks between nearby sites and a quick drive to dinner locations. Please check each museum’s opening hours and consider reserving a table for dinner. Comfortable shoes and an umbrella are recommended in case of rain. Enjoy the art, history, and food!\",\n  \"days\": [\n    {\n      \"dayNo\": 1,\n      \"items\": [\n        {\n          \"name\": \"Kyoto National Museum\",\n          \"start\": \"09:00\",\n          \"end\": \"10:30\",\n          \"outdoor\": false\n        },\n        {\n          \"name\": \"Kyoto International Manga Museum\",\n          \"start\": \"11:00\",\n          \"end\": \"12:30\",\n          \"outdoor\": false,\n          \"travelFromPrevious\": \"walking\"\n        },\n        {\n          \"name\": \"Gion Kappa (Dinner)\",\n          \"start\": \"18:00\",\n          \"end\": \"19:30\",\n          \"outdoor\": false,\n          \"travelFromPrevious\": \"driving\"\n        }\n      ]\n    },\n    {\n      \"dayNo\": 2,\n      \"items\": [\n        {\n          \"name\": \"National Museum of Modern Art, Kyoto\",\n          \"start\": \"09:00\",\n          \"end\": \"10:30\",\n          \"outdoor\": false\n        },\n        {\n          \"name\": \"Kyoto Museum of Traditional Crafts\",\n          \"start\": \"11:00\",\n          \"end\": \"12:30\",\n          \"outdoor\": false,\n          \"travelFromPrevious\": \"walking\"\n        },\n        {\n          \"name\": \"Pontocho Kappa (Dinner)\",\n          \"start\": \"18:00\",\n          \"end\": \"19:30\",\n          \"outdoor\": false,\n          \"travelFromPrevious\": \"driving\"\n        }\n      ]\n    },\n    {\n      \"dayNo\": 3,\n      \"items\": [\n        {\n          \"name\": \"Kyoto Art Center\",\n          \"start\": \"09:00\",\n          \"end\": \"10:30\",\n          \"outdoor\": false\n        },\n        {\n          \"name\": \"The Museum of Kyoto\",\n          \"start\": \"11:00\",\n          \"end\": \"12:30\",\n          \"outdoor\": false,\n          \"travelFromPrevious\": \"walking\"\n        },\n        {\n          \"name\": \"Nishiki Warai (Dinner)\",\n          \"start\": \"18:00\",\n          \"end\": \"19:30\",\n          \"outdoor\": false,\n          \"travelFromPrevious\": \"driving\"\n        }\n      ]\n    }\n  ]\n}",
+          "usage": {
+            "inputTokens": 999,
+            "outputTokens": 2773,
+            "cachedTokens": null,
+            "reasoningTokens": 2171
+          },
+          "finishReason": "stop",
+          "latencyMs": 11618,
+          "waitedMs": 0,
+          "status": "answered"
+        },
+        "requests": {
+          "api.groq.com": 1
+        }
+      },
+      "scored": {
+        "score": {
+          "cannotBeDone": false,
+          "places": [
+            {
+              "dayNo": 1,
+              "position": 1,
+              "name": "Kyoto National Museum",
+              "found": true,
+              "placeId": "01a27f22-63bf-716b-95a1-2d67dd4599c0",
+              "matchedName": "Kyoto National Museum",
+              "matchedAddress": "Kyoto National Museum, Shichijō Street, Honmachishin 6-chome, 辰巳町, Higashiyama Ward, Kyoto, Kyoto Prefecture, 605-0991, Japan"
+            },
+            {
+              "dayNo": 1,
+              "position": 2,
+              "name": "Kyoto International Manga Museum",
+              "found": true,
+              "placeId": "01a27f23-039e-705f-abb5-65e9de70f4bd",
+              "matchedName": "Kyoto International Manga Museum",
+              "matchedAddress": "Kyoto International Manga Museum, Nakagyo Ward, Kyoto, Kyoto Prefecture, 604-0846, Japan"
+            },
+            {
+              "dayNo": 1,
+              "position": 3,
+              "name": "Gion Kappa (Dinner)",
+              "found": false,
+              "placeId": null,
+              "matchedName": null,
+              "matchedAddress": null
+            },
+            {
+              "dayNo": 2,
+              "position": 1,
+              "name": "National Museum of Modern Art, Kyoto",
+              "found": true,
+              "placeId": "01a27f23-82cd-7328-ac70-0ade2d7eb2e6",
+              "matchedName": "The National Museum of Modern Art, Kyoto",
+              "matchedAddress": "The National Museum of Modern Art, Kyoto, Niō Gate Street, Okazaki-Enshojicho, Sakyō Ward, Kyoto, Kyoto Prefecture, 605-0038, Japan"
+            },
+            {
+              "dayNo": 2,
+              "position": 2,
+              "name": "Kyoto Museum of Traditional Crafts",
+              "found": true,
+              "placeId": "01a27f23-ab5b-7743-9274-6d45f3c5636a",
+              "matchedName": "Kyoto Museum of Traditional Crafts",
+              "matchedAddress": "Kyoto Museum of Traditional Crafts, Niō Gate Street, Okazaki-Enshojicho, Sakyō Ward, Kyoto, Kyoto Prefecture, 605-0038, Japan"
+            },
+            {
+              "dayNo": 2,
+              "position": 3,
+              "name": "Pontocho Kappa (Dinner)",
+              "found": false,
+              "placeId": null,
+              "matchedName": null,
+              "matchedAddress": null
+            },
+            {
+              "dayNo": 3,
+              "position": 1,
+              "name": "Kyoto Art Center",
+              "found": true,
+              "placeId": "01a27f24-1be4-767a-b766-414785c014a1",
+              "matchedName": "Kyoto art center",
+              "matchedAddress": "Kyoto art center, Muromachi Street, Yamabushiyamacho, Nakagyo Ward, Kyoto, Kyoto Prefecture, 604-8166, Japan"
+            },
+            {
+              "dayNo": 3,
+              "position": 2,
+              "name": "The Museum of Kyoto",
+              "found": true,
+              "placeId": "01a27f24-57c9-7743-9591-4ce8a6a09e5c",
+              "matchedName": "The Museum of Kyoto",
+              "matchedAddress": "The Museum of Kyoto, Takakura Street, Higashikatamachi, Nakagyo Ward, Kyoto, Kyoto Prefecture, 604-8111, Japan"
+            },
+            {
+              "dayNo": 3,
+              "position": 3,
+              "name": "Nishiki Warai (Dinner)",
+              "found": false,
+              "placeId": null,
+              "matchedName": null,
+              "matchedAddress": null
+            }
+          ],
+          "planId": "01a27f24-9097-711e-be77-bf4b34aad45a",
+          "versionNo": 1,
+          "report": {
+            "errors": [
+              {
+                "rule": "not_enough_travel_time",
+                "message": "Day 1: item 2 starts 30 min after item 1 ends, but travel by walking takes 51 min plus a 10 min buffer.",
+                "dayNo": 1,
+                "itemIds": [
+                  "01a27f24-90ae-74a2-8264-126eafdf958d",
+                  "01a27f24-90ae-74a2-8264-1735b4aa1870"
+                ],
+                "details": {
+                  "gapMin": 30,
+                  "travelS": 3053,
+                  "bufferMin": 10,
+                  "estimated": true
+                }
+              }
+            ],
+            "warnings": [
+              {
+                "rule": "unknown_cost",
+                "message": "6 items have no cost yet, so the total per person is a lower bound.",
+                "itemIds": [
+                  "01a27f24-90ae-74a2-8264-126eafdf958d",
+                  "01a27f24-90ae-74a2-8264-1735b4aa1870",
+                  "01a27f24-90ae-74a2-8264-1bc55e359a13",
+                  "01a27f24-90ae-74a2-8264-1ddd86b66590",
+                  "01a27f24-90ae-74a2-8264-22059c731acd",
+                  "01a27f24-90ae-74a2-8264-2443c105894a"
+                ]
+              },
+              {
+                "rule": "estimated_travel_time",
+                "message": "3 travel times are straight-line estimates, because the routing service was unavailable.",
+                "itemIds": [
+                  "01a27f24-90ae-74a2-8264-1735b4aa1870",
+                  "01a27f24-90ae-74a2-8264-1ddd86b66590",
+                  "01a27f24-90ae-74a2-8264-2443c105894a"
+                ]
+              }
+            ],
+            "totals": {
+              "currency": "JPY",
+              "tripDays": 3,
+              "categoriesPerPerson": "51000.00",
+              "knownItemCostsPerPerson": "0.00",
+              "totalPerPerson": "51000.00",
+              "isLowerBound": true,
+              "lowestMemberBudget": "85000.00",
+              "withinBudget": true
+            },
+            "validatedAt": "2026-12-16T13:57:12.547Z"
+          },
+          "status": "plan_saved"
+        },
+        "lookupRequests": {
+          "nominatim.openstreetmap.org": 11
+        },
+        "mapWaitMs": 103448
+      }
+    }
+  ]
+}
