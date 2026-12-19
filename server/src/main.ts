@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { createGroqLlm, GROQ_RULE } from './agent/llm.groq.ts';
 import { createApp } from './app.ts';
 import { buildUserAgent, loadConfig } from './config.ts';
@@ -62,6 +63,13 @@ const alertListener = startAlertListener({
   logger,
 });
 
+// In production the server also serves the built web app (D5, D95); in development
+// Vite's dev server does. Resolved from this file, so the working directory does not matter.
+const webDist =
+  config.NODE_ENV === 'production'
+    ? path.resolve(import.meta.dirname, '..', '..', 'web', 'dist')
+    : undefined;
+
 const app = createApp({
   config,
   prisma,
@@ -70,6 +78,7 @@ const app = createApp({
   weatherProvider: providers.weather,
   logger,
   services,
+  ...(webDist === undefined ? {} : { webDist }),
 });
 
 const server = app.listen(config.PORT, () => {

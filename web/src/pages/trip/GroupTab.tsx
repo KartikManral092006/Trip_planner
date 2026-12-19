@@ -70,12 +70,12 @@ function MemberList({
     <ul className="divide-y divide-mist border-y border-mist">
       {members.map((member) => {
         const isMe = member.userId === myId;
-        const budget =
-          member.budgetPerPerson === null
-            ? 'Not entered yet'
-            : isMe
-              ? formatMoney(member.budgetPerPerson, trip.currency)
-              : 'Entered';
+        // The API sends only your own amount (D92).
+        const budget = !member.hasBudget
+          ? 'Not entered yet'
+          : isMe && member.budgetPerPerson !== null
+            ? formatMoney(member.budgetPerPerson, trip.currency)
+            : 'Entered';
         const interests =
           member.interests.length === 0
             ? 'None chosen yet'

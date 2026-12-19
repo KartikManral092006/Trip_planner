@@ -453,7 +453,8 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   next day. **Trade-off:** while the key is refused, each leg would wait for its 3 s slot
   before failing. Phase 3 added a 10-minute pause after a refusal (D44).
 - **Configuration:** `ORS_API_KEY` is required when `NODE_ENV=production`. In development a
-  missing key logs a warning and every leg is an estimate.
+  missing key logs a warning and every leg is an estimate. _(Changed by D93: optional in
+  production too.)_
 - **Terms (staff post, thread 8079, 12 Oct 2026):** results are licensed CC-BY-SA 4.0. The
   required attribution text is in the Terms of Service at https://account.heigit.org, which
   could not be read (it needs JavaScript). **Unverified until the human reads it.**
@@ -1146,6 +1147,7 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
   interests are shown, since the group plans around them. **Limit:** the API still sends
   every member's amount to every member (`GET /trips/:id/members`), so this hides them on
   screen only; keeping them private for real would mean changing that answer (open item).
+  _(Closed by D92: the API now sends only your own amount.)_
 - **Amounts stay decimal strings** in the browser, as in the API: typed amounts drop spaces
   and grouping commas ("1,50,000"), must match the API's pattern, and an empty field sends
   null (no budget). Shown with `en-IN` currency formatting, which formats the string exactly.
@@ -1432,7 +1434,8 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
 - **Live alerts through Postgres NOTIFY (decided by the human).** The forecast job runs in
   GitHub Actions and writes to the database directly (PLAN.md section 5), outside the API
   process. It sends a NOTIFY; the API listens and publishes `alert.created`. **To check in
-  Phase 8:** the database host must allow a direct connection that can LISTEN.
+  Phase 8:** the database host must allow a direct connection that can LISTEN. _(Checked in
+  D94: Neon's direct connection does; its pooled one does not.)_
 - **Only the owner closes a proposal (decided by the human).** The result is counted from
   the votes; a tie has no winner. Voting for a plan version never accepts it: the owner
   still does (PLAN.md section 9).
@@ -1595,7 +1598,8 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
     when it next loads the trip.
   - The listener uses `DATABASE_URL`. A host that puts connections through a pooler in
     transaction mode may not keep a LISTEN (PostgreSQL's docs do not cover poolers). To
-    check in Phase 8 (D76).
+    check in Phase 8 (D76). _(Checked in D94: Neon's pooler does not support LISTEN, so the
+    app uses the direct connection.)_
   - An open alert's details are not updated; the plan's report shows the latest chance.
   - Rain is the only reason (D76).
 - **Tests:**
@@ -2131,7 +2135,7 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
 
 - **Decided by the human, 2026-12-16:** the evaluation runs while openrouteservice refuses
   the key, rather than waiting for access. The key has been refused with a 403 since
-  2026-12-13 (D32), and still was in the injection run on 2026-12-16 (D87). So every travel
+  2026-12-13 (D36), and still was in the injection run on 2026-12-16 (D87). So every travel
   time in the evaluation is a straight-line estimate (D31): the straight-line distance times
   1.4, at 25 km/h driving or 4.5 km/h walking. These figures are assumptions, not
   measurements.
@@ -2199,6 +2203,158 @@ RETURNING`. Postgres locks the row, so two people racing for the last use cannot
 
   So a tight scenario does not make a plan harder to validate. It tests whether a system
   wrongly says the trip cannot be done (the false alarms in D83).
+
+### D91. The evaluation stops at 4 of 30 scenarios
+
+- **Decided by the human, 2026-12-19,** after the third day of runs. PLAN.md section 14 has
+  the human finish the evaluation and the blind ratings at Phase 7's checkpoint; the human
+  ended the runs here and moved on to Phase 8.
+- **What was measured:** 4 scenarios, both systems, run from 2026-12-16 to 2026-12-19
+  (`eval/results/report-2026-12-19.md`). They are the first 4 in the fixed shuffled order
+  (D85), so none was picked for its result: 3 in Kyoto, 1 in Rishikesh, none in Jaipur.
+- **What this limits:**
+  - Every rate rests on 4 scenarios, so every interval is wide. For example, the strict
+    valid-plan rate is 4 of 4 for the agent (Wilson 95%: 51.0% to 100.0%) and 0 of 4 for
+    the baseline (0.0% to 49.0%).
+  - None of the 3 impossible scenarios ran, so "cannot be done" handling is not measured.
+    Only false alarms on possible scenarios have results (0 of 4 for each system).
+  - No human ratings or place checks: `--sheets` refuses while any scenario is unfinished
+    (D86), so the name-matching error and the ratings stay "TBD".
+  - No failure analysis has been written. With 4 scenarios there are too few failures to
+    group.
+- **It can resume.** Results are saved per scenario, and `npm run eval` carries on where it
+  stopped (D85). Phase 8 changes to the agent, its prompt, its tools or the validator would
+  make later scenarios test a different system than the first 4, so any such change must be
+  recorded with its date.
+- **Any write-up must state** the scenario count, that impossible-scenario handling and
+  the human ratings were not measured, and the limits in D89 and D90.
+
+### D92. Members see only their own budget amount
+
+- **Decided by the human, 2026-12-19,** closing D68's open item before the app is public.
+- **What changed:** `GET /trips/:id/members` and `PATCH /trips/:id/members/me` send
+  `hasBudget` on every member's row and `budgetPerPerson` on the viewer's own row only; on
+  every other row it is null, entered or not. The Group tab shows "Entered" from
+  `hasBudget`. `listMembers` takes the viewer's ID, so no caller can forget it.
+- **Still visible:** the plan's budget totals show the lowest budget (`lowestMemberBudget`),
+  which the plan needs to say whether it fits. In a trip of two where yours is not the
+  lowest, that number is the other person's amount. The server still reads every amount for
+  the validator, and the model still receives them without names (PLAN.md section 15).
+- **Tests:** one new API test (an editor sees their own amount and only `hasBudget` for the
+  owner, whose amount appears nowhere in the answer), plus updated fixtures. Breaking the
+  code on purpose made a test fail, 2 of 2: every amount sent, and `hasBudget` wrong.
+
+### D93. Production runs without an openrouteservice key; `APP_ORIGIN` is required
+
+- **No openrouteservice key (decided by the human, 2026-12-19).** D36 made `ORS_API_KEY`
+  required in production, but the key has been refused with 403 since 2026-12-13 (D36). It
+  is now optional in production too. Without it every travel time is a straight-line
+  estimate (D31), each leg carries the `estimated_travel_time` warning so people see it,
+  and the server logs one warning at start. Once the key works, adding `ORS_API_KEY` in
+  Render's Dashboard is the only change. Rejected: setting the refused key (a refused
+  request every 10 minutes of use, D44) and waiting for HeiGIT (blocks the deploy).
+- **`APP_ORIGIN` is required in production.** It defaulted to Vite's dev server
+  (`http://localhost:5173`) everywhere. On a host that default would refuse every change
+  (the origin check, D18) and put localhost in invite links, so it is now the default
+  outside production only.
+- **Tests:** the config tests. Breaking the code on purpose made a test fail, 3 of 3: the
+  key required again, `APP_ORIGIN` not required, and no default outside production.
+
+### D94. Hosting: a free Render web service and a free Neon database, in Singapore
+
+- **Sources, read 2026-12-19:** Render's docs (`/docs/free`, `node-version`,
+  `blueprint-spec`, `web-services`, `deploys`, `environment-variables`, `health-checks`,
+  `websocket` on render.com; the end of the Blueprint page was read through a summary) and
+  Neon's docs (`introduction/plans`, `scale-to-zero`, `compute-lifecycle`,
+  `connect/connection-pooling`, `guides/prisma`, `connect/connect-securely`,
+  `reference/compatibility`, `introduction/regions` on neon.com).
+- **Render, from `render.yaml` (a Blueprint):** one free web service, branch `main`, region
+  `singapore` (fixed once created). `plan: free` is written out because leaving it out
+  picks a paid instance. `autoDeployTrigger: checksPass` deploys a commit only after
+  GitHub's checks pass. Secrets are `sync: false`, typed into the Dashboard; Render
+  generates `JWT_SECRET`. What the free tier means:
+  - it sleeps after 15 minutes without inbound traffic and takes about a minute to wake
+  - 750 instance hours a month per workspace; one service running all month uses 744
+  - files are lost on every restart, deploy and spin-down; nothing is lost here, because
+    the provider cache and the rate limiter's slots are in Postgres
+  - Render may restart a free service at any time, and says free services are not for
+    production use
+  - a new deploy gets traffic only once `/api/health` passes, which runs `SELECT 1`
+- **Migrations run at each start,** before the server: pre-deploy commands are for paid
+  services only. Each wake-up therefore spends a few seconds on "no pending migrations".
+  During a deploy the new instance migrates while the old one still serves, so a migration
+  must not break the running code: add first, remove in a later deploy. `exec` hands the
+  shell's place to Node, so Render's SIGTERM reaches the shutdown code (src/main.ts).
+  Rejected: migrations from a GitHub Actions job (its order against Render's deploy is not
+  guaranteed) and `initialDeployHook` (runs once only).
+- **Build:** `npm ci --include=dev`, then the Prisma client and the web build. Render's docs
+  do not say whether development dependencies are installed, and `NODE_ENV=production` from
+  `render.yaml` also applies to the build, so `--include=dev` keeps TypeScript, Vite and the
+  Prisma CLI.
+- **Node 26 is not confirmed.** Render's version page does not mention it; new services
+  default to 24.24.0. The version comes from `.nvmrc` ("26") and is checked in the first
+  build's log. If 26 is not available, Node 24 (at least 24.7.0, `src/runtime.ts`) is the
+  fallback, and D1 changes.
+- **`TRUST_PROXY=1`:** Render's load balancer ends TLS and forwards over HTTP. Its docs do
+  not say which forwarding headers it sets or how many proxies there are, so this is
+  checked after the first deploy.
+- **Neon, free plan:** 100 compute-hours a month per project, 1 GB of storage, 5 GB of
+  transfer. Compute sleeps after 5 minutes without active queries, and Free cannot turn
+  that off; waking takes a few hundred milliseconds. Postgres 18 is the default, as in
+  `docker-compose.yml`. Region `aws-ap-southeast-1` (Singapore), next to Render's, with the
+  compute fixed at 0.25 CU so autoscaling cannot spend the hours faster.
+- **The direct connection for everything,** not the pooled one (`-pooler` in the host):
+  Neon's pooler (PgBouncer, transaction mode) does not support LISTEN/NOTIFY, and Neon's
+  Prisma guide runs migrations on the direct connection (through the pooler an advisory
+  lock was left held). This answers D76 and D79. Prisma's pool, the alert listener, the
+  migration and the forecast job stay far under the 112 direct connections of a 0.25 CU
+  compute.
+- **TLS:** Neon refuses connections without it. `DATABASE_URL` is Neon's string as given,
+  with `sslmode=require&channel_binding=require`, as in Neon's Prisma guide. node-postgres
+  8.23 (`pg-connection-string` 2.14.1) treats `require` as `verify-full`, and logs a
+  security warning saying so; it ignores `channel_binding`.
+- **How the two sleep together:** while Render is awake, its health checks query the
+  database every few seconds, so Neon stays awake and the alert listener stays connected.
+  When Render sleeps, the process stops and Neon sleeps 5 minutes later. The forecast job
+  wakes Neon every 6 hours for a minute or two; its notice reaches nobody while the app
+  sleeps, and the page shows the alert on its next load (D79). At 0.25 CU, 400 awake hours
+  a month use the 100 compute-hours.
+  **Risk, checked after the first day:** Render's docs do not say whether health checks
+  count as traffic. If they kept the service awake all month, Neon would need about 186
+  compute-hours, and the database would stop after about 16 days. Neon's usage page shows
+  this within a day.
+- **Groq:** production and local development share one key, so they share Groq's daily
+  quota, but each database counts its own 2 runs a day (D57). A run that hits the quota
+  ends with `llm_error`.
+
+### D95. Express serves the built web app
+
+- **As PLAN.md section 4 and D5 require:** in production `src/main.ts` passes `web/dist`
+  (found from its own location, so the working directory does not matter), and
+  `src/http/webApp.ts` serves it after the API. In development Vite's dev server serves the
+  app, as before.
+  - Files under `/assets/` are cached for a year (`immutable`): Vite puts a content hash in
+    their names, so a changed file gets a new name.
+  - Any other GET or HEAD outside `/api` for a path without a file extension gets
+    `index.html`, so the app's addresses (D68) load on reload and from shared links.
+  - `index.html` and the other files are sent with `no-cache`, so a deploy takes effect on
+    the next load.
+  - A missing file, such as an old script after a deploy, is a JSON 404, not the page: a
+    browser asking for a script must not be handed HTML.
+  - The server refuses to start without `index.html`, instead of failing on the first visit.
+- **Helmet's default content policy fits Vite's output:** the built `index.html` loads one
+  module script and one stylesheet from `/assets`, and the fonts are there too. It has no
+  inline script (checked 2026-12-19).
+- **Tests:** 14, on a stand-in for `web/dist`. Breaking the code on purpose made a test
+  fail, 6 of 6: the page sent for missing files, for `/api` paths and for POST; assets not
+  cached; the page cached; and no check at start.
+- **Checked by hand, 2026-12-19:** I built the web app and ran `render.yaml`'s start
+  command in production mode against the local database, without an openrouteservice key.
+  - Migrations: none pending. The server started and logged the estimates warning.
+  - `/`, `/trips/abc/group` and `/join/<token>` gave the page with `no-cache`. A real asset
+    gave its file with the year-long cache. A missing asset and `/api/nope` gave JSON 404s.
+  - SIGTERM led to "shutting down", so `exec` works.
+  - The log has `/join/:token`, never the token.
 
 ## Provider rules applied
 
@@ -2351,12 +2507,9 @@ Sources: https://console.groq.com/docs/ pages `models`, `rate-limits`, `errors`,
   (https://console.groq.com/settings/data-controls). Decide whether to opt out; if you do,
   update the About page.
 
-- **Members' budget amounts (D68):** the web app shows only your own, but the API sends
-  every member's amount to every member. Decide whether `GET /trips/:id/members` should
-  stop sending other people's amounts (the validator reads them on the server anyway).
-
-- **Phase 4's real-run check (D63):** waived. The agent has not yet produced a plan without
-  errors with the real model; try a real run when Groq's daily quota allows.
+- **Phase 4's real-run check (D63):** waived at the time. The evaluation has since run the
+  agent with the real model: its final plan had no validator error in 4 of 4 scenarios
+  (D91), with estimated travel times (D89).
 
 - **Groq (Phase 4):** create an API key at https://console.groq.com/keys and add
   `GROQ_API_KEY=...` and `LLM_MODEL=openai/gpt-oss-120b` to `.env` yourself (never paste the
@@ -2365,7 +2518,17 @@ Sources: https://console.groq.com/docs/ pages `models`, `rate-limits`, `errors`,
   can be checked against them.
 - openrouteservice (D36): the key in `.env` is refused with 403. Check the key and plan at
   https://account.heigit.org, or contact HeiGIT support. Also read the Directions quotas (per
-  day and per minute) and the attribution text from the Terms of Service.
+  day and per minute) and the attribution text from the Terms of Service. No longer blocks
+  the deploy (D93): once the key works, add `ORS_API_KEY` in Render's Dashboard.
 - Your experience level (PLAN.md section 2).
-- An empty GitHub repository, so CI can run.
+- **Phase 8 accounts (D94):** an empty GitHub repository; a Neon project in Singapore
+  (`aws-ap-southeast-1`), Postgres 18, compute fixed at 0.25 CU; a Render account linked to
+  GitHub. Then: a Blueprint from `render.yaml`, its `sync: false` values typed into Render's
+  Dashboard, and the forecast workflow's secrets `DATABASE_URL` and `CONTACT_EMAIL` and
+  variable `APP_NAME` in GitHub. Never paste a key or connection string into the chat.
+- **Your email in the commits:** all commits carry your personal email as author and
+  committer. Every file is clear of it, but a public GitHub repository shows commit emails.
+  Decide before the first push: keep it, make the repository private, or rewrite the
+  commits to GitHub's no-reply address (this changes every commit ID, which is harmless
+  only before the first push).
 - Breached-password checking (D16) and revocable sessions (D17) are deliberate v1 gaps.
