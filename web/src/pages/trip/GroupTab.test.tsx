@@ -19,6 +19,7 @@ const ME = aMember({
   userId: ALEX.id,
   displayName: ALEX.displayName,
   role: 'owner',
+  hasBudget: true,
   budgetPerPerson: '15000.00',
   interests: ['history', 'food'],
   pace: 'relaxed',
@@ -27,7 +28,9 @@ const PRIYA = aMember({
   userId: 'user-2',
   displayName: 'Priya Sharma',
   role: 'editor',
-  budgetPerPerson: '22000.00',
+  // Priya entered an amount; the API sends only that she did (D92).
+  hasBudget: true,
+  budgetPerPerson: null,
   pace: 'packed',
   interests: ['nightlife'],
 });
@@ -168,7 +171,7 @@ describe('GroupTab preferences', () => {
       extra: {
         'PATCH /api/trips/t3/members/me': {
           status: 200,
-          body: { member: { ...ME, budgetPerPerson: null } },
+          body: { member: { ...ME, hasBudget: false, budgetPerPerson: null } },
         },
       },
     });

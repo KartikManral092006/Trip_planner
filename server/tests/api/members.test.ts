@@ -44,12 +44,34 @@ describe('GET /api/trips/:id/members', () => {
       userId: owner.user.id,
       displayName: 'Owner',
       role: 'owner',
+      hasBudget: false,
       budgetPerPerson: null,
       interests: [],
       pace: 'normal',
       joinedAt: expect.any(String),
     });
     expect(JSON.stringify(res.body)).not.toContain('@example.test');
+  });
+
+  it('shows each member their own budget amount, and only whether others entered one (D92)', async () => {
+    const url = `/api/trips/${tripId}/members/me`;
+    await owner.agent.patch(url).send({ budgetPerPerson: '48000' });
+    await editor.agent.patch(url).send({ budgetPerPerson: '1200.50' });
+
+    const res = await editor.agent.get(`/api/trips/${tripId}/members`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.members).toEqual([
+      expect.objectContaining({ userId: owner.user.id, hasBudget: true, budgetPerPerson: null }),
+      expect.objectContaining({
+        userId: editor.user.id,
+        hasBudget: true,
+        budgetPerPerson: '1200.50',
+      }),
+      expect.objectContaining({ userId: viewer.user.id, hasBudget: false, budgetPerPerson: null }),
+    ]);
+    // The owner's amount appears nowhere in the answer, in any format.
+    expect(JSON.stringify(res.body)).not.toMatch(/48000/);
   });
 });
 
@@ -64,6 +86,7 @@ describe('PATCH /api/trips/:id/members/me', () => {
     expect(res.status).toBe(200);
     expect(res.body.member).toMatchObject({
       userId: viewer.user.id,
+      hasBudget: true,
       budgetPerPerson: '15000.00',
       interests: ['food', 'history'], // duplicates removed, order kept
       pace: 'relaxed',
@@ -76,7 +99,11 @@ describe('PATCH /api/trips/:id/members/me', () => {
 
     const res = await editor.agent.patch(url).send({ budgetPerPerson: null });
 
-    expect(res.body.member).toMatchObject({ budgetPerPerson: null, pace: 'packed' });
+    expect(res.body.member).toMatchObject({
+      hasBudget: false,
+      budgetPerPerson: null,
+      pace: 'packed',
+    });
   });
 
   it.each([

@@ -71,10 +71,14 @@ describe('creating a scenario trip', () => {
     const { services } = setup();
     const trip = await createScenarioTrip(services, SCENARIO, { today: '2027-01-10', label: 'k1' });
 
-    const members = await services.memberService.listMembers(trip.tripId);
-    const byUser = new Map(members.map((m) => [m.userId, m]));
+    // Each member sees only their own budget amount (D92), so read each row as its member.
+    const ownRows = await Promise.all(
+      trip.memberIds.map(async (id) =>
+        (await services.memberService.listMembers(trip.tripId, id)).find((m) => m.userId === id),
+      ),
+    );
     expect(trip.memberIds).toHaveLength(3);
-    expect(trip.memberIds.map((id) => byUser.get(id))).toMatchObject([
+    expect(ownRows).toMatchObject([
       {
         role: 'owner',
         budgetPerPerson: '60000.00',

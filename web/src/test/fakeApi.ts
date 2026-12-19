@@ -148,6 +148,7 @@ export function aMember(
 ): Member {
   return {
     role: 'viewer',
+    hasBudget: false,
     budgetPerPerson: null,
     interests: [],
     pace: 'normal',

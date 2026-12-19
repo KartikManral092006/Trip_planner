@@ -30,7 +30,12 @@ export interface Member {
   userId: string;
   displayName: string;
   role: MemberRole;
-  /** The member's total for the whole trip, or null when not entered. */
+  /** Whether the member has entered a budget. */
+  hasBudget: boolean;
+  /**
+   * Your own total for the whole trip, or null when not entered. Always null on other
+   * members' rows: the API sends nobody else's amount (D92).
+   */
   budgetPerPerson: string | null;
   interests: Interest[];
   pace: Pace;

@@ -27,7 +27,8 @@ export function memberRoutes(deps: { prisma: PrismaClient; memberService: Member
   const router = Router({ mergeParams: true });
 
   router.get('/', requireTripRole(prisma, 'any-member'), async (req, res) => {
-    res.json({ members: await memberService.listMembers(tripAccessOf(req).tripId) });
+    const members = await memberService.listMembers(tripAccessOf(req).tripId, currentUser(req).id);
+    res.json({ members });
   });
 
   router.patch('/me', requireTripRole(prisma, 'any-member'), async (req, res) => {

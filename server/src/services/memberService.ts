@@ -9,6 +9,12 @@ export interface MemberView {
   userId: string;
   displayName: string;
   role: MemberRole;
+  /** Whether the member has entered a budget. Everyone sees this. */
+  hasBudget: boolean;
+  /**
+   * The amount, on the viewer's own row only; null on every other row, entered or not
+   * (D92). Friends may not want to share it, and the plan needs only the lowest.
+   */
   budgetPerPerson: string | null;
   interests: string[];
   pace: Pace;
@@ -23,32 +29,40 @@ export function createMemberService(deps: {
 }) {
   const { prisma, plans } = deps;
 
-  const toView = (member: {
-    userId: string;
-    role: MemberRole;
-    budgetPerPerson: { toFixed(digits: number): string } | null;
-    interests: string[];
-    pace: Pace;
-    joinedAt: Date;
-    user: { displayName: string };
-  }): MemberView => ({
+  /** `viewerId` is the user who will see the view: only their own amount is included. */
+  const toView = (
+    member: {
+      userId: string;
+      role: MemberRole;
+      budgetPerPerson: { toFixed(digits: number): string } | null;
+      interests: string[];
+      pace: Pace;
+      joinedAt: Date;
+      user: { displayName: string };
+    },
+    viewerId: string,
+  ): MemberView => ({
     userId: member.userId,
     displayName: member.user.displayName,
     role: member.role,
-    budgetPerPerson: formatMoney(member.budgetPerPerson),
+    hasBudget: member.budgetPerPerson !== null,
+    budgetPerPerson: member.userId === viewerId ? formatMoney(member.budgetPerPerson) : null,
     interests: member.interests,
     pace: member.pace,
     joinedAt: member.joinedAt.toISOString(),
   });
 
-  /** Display names only: members never see each other's email addresses. */
-  async function listMembers(tripId: string): Promise<MemberView[]> {
+  /**
+   * The trip's members as `viewerId` may see them: display names, never email addresses,
+   * and no budget amount but the viewer's own.
+   */
+  async function listMembers(tripId: string, viewerId: string): Promise<MemberView[]> {
     const members = await prisma.tripMember.findMany({
       where: { tripId },
       include: { user: { select: { displayName: true } } },
       orderBy: { joinedAt: 'asc' },
     });
-    return members.map(toView);
+    return members.map((member) => toView(member, viewerId));
   }
 
   /** Each member edits only their own budget, interests and pace. */
@@ -71,7 +85,7 @@ export function createMemberService(deps: {
     if (patch.budgetPerPerson !== undefined || patch.pace !== undefined) {
       await plans.revalidateTrip(tripId);
     }
-    return toView(member);
+    return toView(member, userId);
   }
 
   /**
