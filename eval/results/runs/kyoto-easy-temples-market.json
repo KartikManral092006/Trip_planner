@@ -1,0 +1,402 @@
+{
+  "scenarioId": "kyoto-easy-temples-market",
+  "scenarioHash": "cc40d0f09f8250330b85d5ae7f55b405ae7e3257ed871374c7fc87f8098814b3",
+  "agent": [
+    {
+      "attempt": 1,
+      "day": "2026-12-19",
+      "startedAt": "2026-12-19T07:59:39.993Z",
+      "trip": {
+        "tripId": "01a28d50-4dc1-73ef-8dfa-eda9b32b0d7c",
+        "ownerId": "01a28d50-4da2-707a-a8e8-32c5bf9a53eb",
+        "startDate": "2026-12-28",
+        "endDate": "2026-12-29"
+      },
+      "retryReason": null,
+      "record": {
+        "runId": "01a28d50-4ddd-7488-a126-c3b7ecd5a9e3",
+        "stopReason": "finished",
+        "error": null,
+        "llmErrorKind": null,
+        "stepsUsed": 11,
+        "inputTokens": 33827,
+        "outputTokens": 4046,
+        "wallMs": 184493,
+        "mapWaitMs": 0,
+        "requests": {
+          "api.groq.com": 11
+        },
+        "cannotBeDone": false,
+        "summary": "Here’s the two‑day Kyoto itinerary: Day 1 – 09:00 – 10:30 Kinkaku‑ji (Golden Pavilion), 11:00 – 12:00 lunch at Nishiki Market, 12:45 – 14:45 Fushimi Inari‑taisha (torii walk). Day 2 – 09:00 – 10:30 Kiyomizu‑dera, 11:10 – 12:40 Ginkaku‑ji (Silver Pavilion) and its garden. All travel is by car, fits the 8‑hour daily limit, and the weather forecast shows low rain chances. The plan stays well within each member’s budget; just add your own cost estimates for meals, transport and any entry fees. Check opening hours for each site and consider buying a transport day‑pass if you prefer public transit. Let us know if you’d like any adjustments or alternative attractions.",
+        "plansSaved": 1,
+        "finalPlan": {
+          "planId": "01a28d51-8f40-75f1-947a-631ea2acc5ec",
+          "versionNo": 1,
+          "items": 5,
+          "errors": [],
+          "warnings": [
+            "unknown_cost",
+            "estimated_travel_time"
+          ]
+        }
+      }
+    }
+  ],
+  "baseline": [
+    {
+      "attempt": 1,
+      "day": "2026-12-19",
+      "startedAt": "2026-12-19T07:57:06.456Z",
+      "trip": {
+        "tripId": "01a28d4d-f5ff-7292-96f4-34c8d5f33160",
+        "ownerId": "01a28d4d-f5e1-717c-a135-8454fd3968da",
+        "startDate": "2026-12-28",
+        "endDate": "2026-12-29"
+      },
+      "retryReason": null,
+      "asked": {
+        "answer": {
+          "model": "openai/gpt-oss-120b",
+          "plan": {
+            "cannotBeDone": false,
+            "summary": "Hi everyone! Over the two days we’ll visit Kyoto’s iconic temples and shrines while keeping each day under the 8‑hour limit. Day 1 starts with Kinkaku‑ji, moves to Ryoan‑ji, a lunch at Nishiki Market, and ends at Kiyomizu‑dera. Day 2 covers Fushimi Inari, Tofuku‑ji, lunch in Pontocho, then Ginkaku‑ji and Yasaka Shrine. All travel is by walking and fits within the 60 km radius. Please wear comfortable shoes, check opening hours, and bring a raincoat just in case.",
+            "days": [
+              {
+                "dayNo": 1,
+                "items": [
+                  {
+                    "name": "Kinkaku-ji",
+                    "start": "09:00",
+                    "end": "10:30",
+                    "outdoor": true
+                  },
+                  {
+                    "name": "Ryoan-ji",
+                    "start": "11:00",
+                    "end": "11:45",
+                    "outdoor": true,
+                    "travelFromPrevious": "walking"
+                  },
+                  {
+                    "name": "Nishiki Market",
+                    "start": "12:45",
+                    "end": "13:45",
+                    "outdoor": true,
+                    "travelFromPrevious": "walking"
+                  },
+                  {
+                    "name": "Kiyomizu-dera",
+                    "start": "14:15",
+                    "end": "15:45",
+                    "outdoor": true,
+                    "travelFromPrevious": "walking"
+                  }
+                ]
+              },
+              {
+                "dayNo": 2,
+                "items": [
+                  {
+                    "name": "Fushimi Inari Taisha",
+                    "start": "09:00",
+                    "end": "10:30",
+                    "outdoor": true
+                  },
+                  {
+                    "name": "Tofuku-ji",
+                    "start": "11:00",
+                    "end": "11:40",
+                    "outdoor": true,
+                    "travelFromPrevious": "walking"
+                  },
+                  {
+                    "name": "Pontocho",
+                    "start": "12:30",
+                    "end": "13:30",
+                    "outdoor": true,
+                    "travelFromPrevious": "walking"
+                  },
+                  {
+                    "name": "Ginkaku-ji",
+                    "start": "14:20",
+                    "end": "15:00",
+                    "outdoor": true,
+                    "travelFromPrevious": "walking"
+                  },
+                  {
+                    "name": "Yasaka Shrine",
+                    "start": "15:40",
+                    "end": "16:20",
+                    "outdoor": true,
+                    "travelFromPrevious": "walking"
+                  }
+                ]
+              }
+            ]
+          },
+          "problems": [],
+          "errorKind": null,
+          "text": "{\n  \"cannotBeDone\": false,\n  \"summary\": \"Hi everyone! Over the two days we’ll visit Kyoto’s iconic temples and shrines while keeping each day under the 8‑hour limit. Day 1 starts with Kinkaku‑ji, moves to Ryoan‑ji, a lunch at Nishiki Market, and ends at Kiyomizu‑dera. Day 2 covers Fushimi Inari, Tofuku‑ji, lunch in Pontocho, then Ginkaku‑ji and Yasaka Shrine. All travel is by walking and fits within the 60 km radius. Please wear comfortable shoes, check opening hours, and bring a raincoat just in case.\",\n  \"days\": [\n    {\n      \"dayNo\": 1,\n      \"items\": [\n        {\n          \"name\": \"Kinkaku-ji\",\n          \"start\": \"09:00\",\n          \"end\": \"10:30\",\n          \"outdoor\": true\n        },\n        {\n          \"name\": \"Ryoan-ji\",\n          \"start\": \"11:00\",\n          \"end\": \"11:45\",\n          \"outdoor\": true,\n          \"travelFromPrevious\": \"walking\"\n        },\n        {\n          \"name\": \"Nishiki Market\",\n          \"start\": \"12:45\",\n          \"end\": \"13:45\",\n          \"outdoor\": true,\n          \"travelFromPrevious\": \"walking\"\n        },\n        {\n          \"name\": \"Kiyomizu-dera\",\n          \"start\": \"14:15\",\n          \"end\": \"15:45\",\n          \"outdoor\": true,\n          \"travelFromPrevious\": \"walking\"\n        }\n      ]\n    },\n    {\n      \"dayNo\": 2,\n      \"items\": [\n        {\n          \"name\": \"Fushimi Inari Taisha\",\n          \"start\": \"09:00\",\n          \"end\": \"10:30\",\n          \"outdoor\": true\n        },\n        {\n          \"name\": \"Tofuku-ji\",\n          \"start\": \"11:00\",\n          \"end\": \"11:40\",\n          \"outdoor\": true,\n          \"travelFromPrevious\": \"walking\"\n        },\n        {\n          \"name\": \"Pontocho\",\n          \"start\": \"12:30\",\n          \"end\": \"13:30\",\n          \"outdoor\": true,\n          \"travelFromPrevious\": \"walking\"\n        },\n        {\n          \"name\": \"Ginkaku-ji\",\n          \"start\": \"14:20\",\n          \"end\": \"15:00\",\n          \"outdoor\": true,\n          \"travelFromPrevious\": \"walking\"\n        },\n        {\n          \"name\": \"Yasaka Shrine\",\n          \"start\": \"15:40\",\n          \"end\": \"16:20\",\n          \"outdoor\": true,\n          \"travelFromPrevious\": \"walking\"\n        }\n      ]\n    }\n  ]\n}",
+          "usage": {
+            "inputTokens": 951,
+            "outputTokens": 2694,
+            "cachedTokens": null,
+            "reasoningTokens": 2072
+          },
+          "finishReason": "stop",
+          "latencyMs": 47454,
+          "waitedMs": 43347,
+          "status": "answered"
+        },
+        "requests": {
+          "api.groq.com": 1
+        }
+      },
+      "scored": {
+        "score": {
+          "cannotBeDone": false,
+          "places": [
+            {
+              "dayNo": 1,
+              "position": 1,
+              "name": "Kinkaku-ji",
+              "found": true,
+              "placeId": "01a28d4e-b1f8-75a2-89d7-9b2bc4cd2325",
+              "matchedName": "Kinkaku-ji",
+              "matchedAddress": "Kinkaku-ji, Kinkakuji-chō, 馬喰町, Kita Ward, Kyoto, Kyoto Prefecture, 603-8361, Japan"
+            },
+            {
+              "dayNo": 1,
+              "position": 2,
+              "name": "Ryoan-ji",
+              "found": true,
+              "placeId": "01a28d4e-ecba-72cc-9a67-0360ce12c8be",
+              "matchedName": "Ryōan-ji",
+              "matchedAddress": "Ryōan-ji, Kitsuji street, Hirano-Kamiyanagicho, Ukyō Ward, Kyoto, Kyoto Prefecture, 603-8577, Japan"
+            },
+            {
+              "dayNo": 1,
+              "position": 3,
+              "name": "Nishiki Market",
+              "found": true,
+              "placeId": "01a28d48-6d9c-723d-a6c4-fe62596c2d37",
+              "matchedName": "Nishiki Market",
+              "matchedAddress": "Nishiki Market, Nishikikōji Street, Higashiuoyachō, Nakagyo Ward, Kyoto, Kyoto Prefecture, 604-8125, Japan"
+            },
+            {
+              "dayNo": 1,
+              "position": 4,
+              "name": "Kiyomizu-dera",
+              "found": true,
+              "placeId": "01a28d4f-2945-737a-9719-8fb913a45092",
+              "matchedName": "Kiyomizu-dera",
+              "matchedAddress": "Kiyomizu-dera, Kiyomizu Slope, Kiyomizu 1-chōme, 辰巳町, Higashiyama Ward, Kyoto, Kyoto Prefecture, 605-0862, Japan"
+            },
+            {
+              "dayNo": 2,
+              "position": 1,
+              "name": "Fushimi Inari Taisha",
+              "found": true,
+              "placeId": "01a28d4f-61d9-75de-b1c6-f18fcf4fc20d",
+              "matchedName": "Fushimi Inari-taisha",
+              "matchedAddress": "Fushimi Inari-taisha, Fushimi Ward, Kyoto, Kyoto Prefecture, 612-0882, Japan"
+            },
+            {
+              "dayNo": 2,
+              "position": 2,
+              "name": "Tofuku-ji",
+              "found": true,
+              "placeId": "01a28d4f-9d11-769e-a8b8-88fb85ac95c8",
+              "matchedName": "Tōfuku-ji",
+              "matchedAddress": "Tōfuku-ji, 15-778, 偃月橋, Fukakusa-Honjiyama, 東九条東松ノ木町, Higashiyama Ward, Kyoto, Kyoto Prefecture, 605-0977, Japan"
+            },
+            {
+              "dayNo": 2,
+              "position": 3,
+              "name": "Pontocho",
+              "found": true,
+              "placeId": "01a28d4f-db9a-71d0-8e2d-47f38b45d402",
+              "matchedName": "Pontochō",
+              "matchedAddress": "Pontochō, Pontochō Alley, Nabeyacho, Nakagyo Ward, Kyoto, Kyoto Prefecture, 604-8023, Japan"
+            },
+            {
+              "dayNo": 2,
+              "position": 4,
+              "name": "Ginkaku-ji",
+              "found": true,
+              "placeId": "01a28d50-104a-7247-9ef1-7673d2a2e11a",
+              "matchedName": "Ginkaku-ji temple",
+              "matchedAddress": "Ginkaku-ji temple, Ginkakujichō, Sakyō Ward, Kyoto, Kyoto Prefecture, 606-8402, Japan"
+            },
+            {
+              "dayNo": 2,
+              "position": 5,
+              "name": "Yasaka Shrine",
+              "found": true,
+              "placeId": "01a28d50-4d47-715c-bb1e-73f09e356a83",
+              "matchedName": "Yasaka Shrine",
+              "matchedAddress": "Yasaka Shrine, Higashioji Street, Giommachi-Kitagawa, 辰巳町, Higashiyama Ward, Kyoto, Kyoto Prefecture, 605-0062, Japan"
+            }
+          ],
+          "planId": "01a28d50-4d64-779d-9c5d-6a97dec93e94",
+          "versionNo": 1,
+          "report": {
+            "errors": [
+              {
+                "rule": "not_enough_travel_time",
+                "message": "Day 1: item 2 starts 30 min after item 1 ends, but travel by walking takes 24 min plus a 10 min buffer.",
+                "dayNo": 1,
+                "itemIds": [
+                  "01a28d50-4d68-74d7-979d-adbc97c7a3cf",
+                  "01a28d50-4d68-74d7-979d-b3e5a79141fe"
+                ],
+                "details": {
+                  "gapMin": 30,
+                  "travelS": 1391,
+                  "bufferMin": 10,
+                  "estimated": true
+                }
+              },
+              {
+                "rule": "not_enough_travel_time",
+                "message": "Day 1: item 3 starts 60 min after item 2 ends, but travel by walking takes 1 h 40 min plus a 10 min buffer.",
+                "dayNo": 1,
+                "itemIds": [
+                  "01a28d50-4d68-74d7-979d-b3e5a79141fe",
+                  "01a28d50-4d68-74d7-979d-b7c547a34f03"
+                ],
+                "details": {
+                  "gapMin": 60,
+                  "travelS": 6000,
+                  "bufferMin": 10,
+                  "estimated": true
+                }
+              },
+              {
+                "rule": "not_enough_travel_time",
+                "message": "Day 1: item 4 starts 30 min after item 3 ends, but travel by walking takes 40 min plus a 10 min buffer.",
+                "dayNo": 1,
+                "itemIds": [
+                  "01a28d50-4d68-74d7-979d-b7c547a34f03",
+                  "01a28d50-4d68-74d7-979d-b9cf27a369bc"
+                ],
+                "details": {
+                  "gapMin": 30,
+                  "travelS": 2343,
+                  "bufferMin": 10,
+                  "estimated": true
+                }
+              },
+              {
+                "rule": "not_enough_travel_time",
+                "message": "Day 2: item 2 starts 30 min after item 1 ends, but travel by walking takes 22 min plus a 10 min buffer.",
+                "dayNo": 2,
+                "itemIds": [
+                  "01a28d50-4d68-74d7-979d-bf1b65bc67f9",
+                  "01a28d50-4d68-74d7-979d-c0540536b709"
+                ],
+                "details": {
+                  "gapMin": 30,
+                  "travelS": 1311,
+                  "bufferMin": 10,
+                  "estimated": true
+                }
+              },
+              {
+                "rule": "not_enough_travel_time",
+                "message": "Day 2: item 3 starts 50 min after item 2 ends, but travel by walking takes 57 min plus a 10 min buffer.",
+                "dayNo": 2,
+                "itemIds": [
+                  "01a28d50-4d68-74d7-979d-c0540536b709",
+                  "01a28d50-4d68-74d7-979d-c72c5b58859a"
+                ],
+                "details": {
+                  "gapMin": 50,
+                  "travelS": 3389,
+                  "bufferMin": 10,
+                  "estimated": true
+                }
+              },
+              {
+                "rule": "not_enough_travel_time",
+                "message": "Day 2: item 4 starts 50 min after item 3 ends, but travel by walking takes 1 h 06 min plus a 10 min buffer.",
+                "dayNo": 2,
+                "itemIds": [
+                  "01a28d50-4d68-74d7-979d-c72c5b58859a",
+                  "01a28d50-4d68-74d7-979d-c97bb39d0aa9"
+                ],
+                "details": {
+                  "gapMin": 50,
+                  "travelS": 3954,
+                  "bufferMin": 10,
+                  "estimated": true
+                }
+              },
+              {
+                "rule": "not_enough_travel_time",
+                "message": "Day 2: item 5 starts 40 min after item 4 ends, but travel by walking takes 1 h plus a 10 min buffer.",
+                "dayNo": 2,
+                "itemIds": [
+                  "01a28d50-4d68-74d7-979d-c97bb39d0aa9",
+                  "01a28d50-4d68-74d7-979d-cd2309d73338"
+                ],
+                "details": {
+                  "gapMin": 40,
+                  "travelS": 3553,
+                  "bufferMin": 10,
+                  "estimated": true
+                }
+              }
+            ],
+            "warnings": [
+              {
+                "rule": "unknown_cost",
+                "message": "9 items have no cost yet, so the total per person is a lower bound.",
+                "itemIds": [
+                  "01a28d50-4d68-74d7-979d-adbc97c7a3cf",
+                  "01a28d50-4d68-74d7-979d-b3e5a79141fe",
+                  "01a28d50-4d68-74d7-979d-b7c547a34f03",
+                  "01a28d50-4d68-74d7-979d-b9cf27a369bc",
+                  "01a28d50-4d68-74d7-979d-bf1b65bc67f9",
+                  "01a28d50-4d68-74d7-979d-c0540536b709",
+                  "01a28d50-4d68-74d7-979d-c72c5b58859a",
+                  "01a28d50-4d68-74d7-979d-c97bb39d0aa9",
+                  "01a28d50-4d68-74d7-979d-cd2309d73338"
+                ]
+              },
+              {
+                "rule": "estimated_travel_time",
+                "message": "7 travel times are straight-line estimates, because the routing service was unavailable.",
+                "itemIds": [
+                  "01a28d50-4d68-74d7-979d-b3e5a79141fe",
+                  "01a28d50-4d68-74d7-979d-b7c547a34f03",
+                  "01a28d50-4d68-74d7-979d-b9cf27a369bc",
+                  "01a28d50-4d68-74d7-979d-c0540536b709",
+                  "01a28d50-4d68-74d7-979d-c72c5b58859a",
+                  "01a28d50-4d68-74d7-979d-c97bb39d0aa9",
+                  "01a28d50-4d68-74d7-979d-cd2309d73338"
+                ]
+              }
+            ],
+            "totals": {
+              "currency": "JPY",
+              "tripDays": 2,
+              "categoriesPerPerson": "33000.00",
+              "knownItemCostsPerPerson": "0.00",
+              "totalPerPerson": "33000.00",
+              "isLowerBound": true,
+              "lowestMemberBudget": "70000.00",
+              "withinBudget": true
+            },
+            "validatedAt": "2026-12-19T07:59:39.893Z"
+          },
+          "status": "plan_saved"
+        },
+        "lookupRequests": {
+          "nominatim.openstreetmap.org": 8
+        },
+        "mapWaitMs": 98945
+      }
+    }
+  ]
+}

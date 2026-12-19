@@ -1,0 +1,285 @@
+{
+  "scenarioId": "kyoto-conflict-five-plans",
+  "scenarioHash": "991981468af9be54b87ce9017556ce6a7e33a8bd28e0f9dacc83f3ce774f17f9",
+  "agent": [
+    {
+      "attempt": 1,
+      "day": "2026-12-19",
+      "startedAt": "2026-12-19T07:51:35.239Z",
+      "trip": {
+        "tripId": "01a28d48-e818-77ff-b633-f26920f87c1e",
+        "ownerId": "01a28d48-e7a3-708f-878b-0b8673bbc99b",
+        "startDate": "2027-03-29",
+        "endDate": "2027-03-31"
+      },
+      "retryReason": null,
+      "record": {
+        "runId": "01a28d48-e84c-71e8-8f45-80d039539059",
+        "stopReason": "finished",
+        "error": null,
+        "llmErrorKind": null,
+        "stepsUsed": 11,
+        "inputTokens": 37664,
+        "outputTokens": 5890,
+        "wallMs": 331121,
+        "mapWaitMs": 0,
+        "requests": {
+          "api.groq.com": 12,
+          "nominatim.openstreetmap.org": 2
+        },
+        "cannotBeDone": false,
+        "summary": "Here’s the three‑day itinerary for Kyoto: Day 1 (Mar 29) 09:00‑11:00 visit Nijō Castle, then drive to Kyoto National Museum for 11:45‑13:45. Day 2 (Mar 30) 09:00‑12:00 hike up Daimonji Hitoko (viewpoint) and drive to a nearby park (三条大宮公園) for a relaxed rest from 12:45‑15:15. Day 3 (Mar 31) 10:00‑12:00 stroll the Best Breakfast Point area (a local market spot) for food market exploration. All activities fit the 6‑hour daily limit, stay within the 60 km radius, and respect each member’s pace. Outdoor items are marked, travel buffers are included, and no place is used twice. Members should check the weather forecast closer to the dates and add any personal cost estimates.",
+        "plansSaved": 2,
+        "finalPlan": {
+          "planId": "01a28d4c-7db5-724b-8ebd-c4430e1b6159",
+          "versionNo": 2,
+          "items": 5,
+          "errors": [],
+          "warnings": [
+            "forecast_not_available",
+            "forecast_not_available",
+            "unknown_cost",
+            "estimated_travel_time"
+          ]
+        }
+      }
+    }
+  ],
+  "baseline": [
+    {
+      "attempt": 1,
+      "day": "2026-12-19",
+      "startedAt": "2026-12-19T07:50:29.205Z",
+      "trip": {
+        "tripId": "01a28d47-e5f5-7009-9caf-c281e2bc0526",
+        "ownerId": "01a28d47-e566-776a-aa92-6d8142b634a7",
+        "startDate": "2027-03-29",
+        "endDate": "2027-03-31"
+      },
+      "retryReason": null,
+      "asked": {
+        "answer": {
+          "model": "openai/gpt-oss-120b",
+          "plan": {
+            "cannotBeDone": false,
+            "summary": "Hey everyone! Your 3‑day Kyoto itinerary includes Nijo Castle, the Kyoto National Museum, a hike up Mount Daimonji, Nishiki Market, and a relaxed day in Arashiyama with a bamboo‑grove walk and a tea ceremony. Each day stays under the 6‑hour activity limit, with travel buffers built in. Please double‑check opening hours (especially the museum) and bring good shoes for the hike. Keep an eye on the weather for the mountain trek, and enjoy the food market at a comfortable pace. Let us know if you need any tweaks!",
+            "days": [
+              {
+                "dayNo": 1,
+                "items": [
+                  {
+                    "name": "Nijo Castle",
+                    "start": "09:00",
+                    "end": "10:30",
+                    "outdoor": false
+                  },
+                  {
+                    "name": "Kyoto National Museum",
+                    "start": "11:00",
+                    "end": "12:30",
+                    "outdoor": false,
+                    "travelFromPrevious": "walking"
+                  }
+                ]
+              },
+              {
+                "dayNo": 2,
+                "items": [
+                  {
+                    "name": "Mount Daimonji",
+                    "start": "08:00",
+                    "end": "11:00",
+                    "outdoor": true
+                  },
+                  {
+                    "name": "Nishiki Market",
+                    "start": "11:30",
+                    "end": "12:30",
+                    "outdoor": true,
+                    "travelFromPrevious": "driving"
+                  }
+                ]
+              },
+              {
+                "dayNo": 3,
+                "items": [
+                  {
+                    "name": "Arashiyama Bamboo Grove",
+                    "start": "09:00",
+                    "end": "11:00",
+                    "outdoor": true
+                  },
+                  {
+                    "name": "Urasenke Tea Ceremony",
+                    "start": "13:00",
+                    "end": "14:30",
+                    "outdoor": false,
+                    "travelFromPrevious": "driving"
+                  }
+                ]
+              }
+            ]
+          },
+          "problems": [],
+          "errorKind": null,
+          "text": "{\n  \"cannotBeDone\": false,\n  \"summary\": \"Hey everyone! Your 3‑day Kyoto itinerary includes Nijo Castle, the Kyoto National Museum, a hike up Mount Daimonji, Nishiki Market, and a relaxed day in Arashiyama with a bamboo‑grove walk and a tea ceremony. Each day stays under the 6‑hour activity limit, with travel buffers built in. Please double‑check opening hours (especially the museum) and bring good shoes for the hike. Keep an eye on the weather for the mountain trek, and enjoy the food market at a comfortable pace. Let us know if you need any tweaks!\",\n  \"days\": [\n    {\n      \"dayNo\": 1,\n      \"items\": [\n        {\n          \"name\": \"Nijo Castle\",\n          \"start\": \"09:00\",\n          \"end\": \"10:30\",\n          \"outdoor\": false\n        },\n        {\n          \"name\": \"Kyoto National Museum\",\n          \"start\": \"11:00\",\n          \"end\": \"12:30\",\n          \"outdoor\": false,\n          \"travelFromPrevious\": \"walking\"\n        }\n      ]\n    },\n    {\n      \"dayNo\": 2,\n      \"items\": [\n        {\n          \"name\": \"Mount Daimonji\",\n          \"start\": \"08:00\",\n          \"end\": \"11:00\",\n          \"outdoor\": true\n        },\n        {\n          \"name\": \"Nishiki Market\",\n          \"start\": \"11:30\",\n          \"end\": \"12:30\",\n          \"outdoor\": true,\n          \"travelFromPrevious\": \"driving\"\n        }\n      ]\n    },\n    {\n      \"dayNo\": 3,\n      \"items\": [\n        {\n          \"name\": \"Arashiyama Bamboo Grove\",\n          \"start\": \"09:00\",\n          \"end\": \"11:00\",\n          \"outdoor\": true\n        },\n        {\n          \"name\": \"Urasenke Tea Ceremony\",\n          \"start\": \"13:00\",\n          \"end\": \"14:30\",\n          \"outdoor\": false,\n          \"travelFromPrevious\": \"driving\"\n        }\n      ]\n    }\n  ]\n}",
+          "usage": {
+            "inputTokens": 1057,
+            "outputTokens": 1795,
+            "cachedTokens": null,
+            "reasoningTokens": 1321
+          },
+          "finishReason": "stop",
+          "latencyMs": 4119,
+          "waitedMs": 0,
+          "status": "answered"
+        },
+        "requests": {
+          "api.groq.com": 1
+        }
+      },
+      "scored": {
+        "score": {
+          "cannotBeDone": false,
+          "places": [
+            {
+              "dayNo": 1,
+              "position": 1,
+              "name": "Nijo Castle",
+              "found": true,
+              "placeId": "01a28d47-fe53-7128-b28f-f26cfd1ba0d9",
+              "matchedName": "Nijō Castle",
+              "matchedAddress": "Nijō Castle, Honmaru East Bridge, Nijō Castle, Nakagyo Ward, Kyoto, Kyoto Prefecture, 604-8305, Japan"
+            },
+            {
+              "dayNo": 1,
+              "position": 2,
+              "name": "Kyoto National Museum",
+              "found": true,
+              "placeId": "01a27f22-63bf-716b-95a1-2d67dd4599c0",
+              "matchedName": "Kyoto National Museum",
+              "matchedAddress": "Kyoto National Museum, Shichijō Street, Honmachishin 6-chome, 辰巳町, Higashiyama Ward, Kyoto, Kyoto Prefecture, 605-0991, Japan"
+            },
+            {
+              "dayNo": 2,
+              "position": 1,
+              "name": "Mount Daimonji",
+              "found": false,
+              "placeId": null,
+              "matchedName": null,
+              "matchedAddress": null
+            },
+            {
+              "dayNo": 2,
+              "position": 2,
+              "name": "Nishiki Market",
+              "found": true,
+              "placeId": "01a28d48-6d9c-723d-a6c4-fe62596c2d37",
+              "matchedName": "Nishiki Market",
+              "matchedAddress": "Nishiki Market, Nishikikōji Street, Higashiuoyachō, Nakagyo Ward, Kyoto, Kyoto Prefecture, 604-8125, Japan"
+            },
+            {
+              "dayNo": 3,
+              "position": 1,
+              "name": "Arashiyama Bamboo Grove",
+              "found": true,
+              "placeId": "01a28d48-aabb-763d-9b32-ad113e917136",
+              "matchedName": "Arashiyama Bamboo Grove",
+              "matchedAddress": "Arashiyama Bamboo Grove, Bamboo Groves, Saga-Nonomiyachō, Ukyō Ward, Kyoto, Kyoto Prefecture, 616-0000, Japan"
+            },
+            {
+              "dayNo": 3,
+              "position": 2,
+              "name": "Urasenke Tea Ceremony",
+              "found": false,
+              "placeId": null,
+              "matchedName": null,
+              "matchedAddress": null
+            }
+          ],
+          "planId": "01a28d48-e761-76e8-be5e-132632af9e21",
+          "versionNo": 1,
+          "report": {
+            "errors": [
+              {
+                "rule": "not_enough_travel_time",
+                "message": "Day 1: item 2 starts 30 min after item 1 ends, but travel by walking takes 1 h 05 min plus a 10 min buffer.",
+                "dayNo": 1,
+                "itemIds": [
+                  "01a28d48-e767-77f4-9a90-cca24a1b7413",
+                  "01a28d48-e767-77f4-9a90-d2280af114b4"
+                ],
+                "details": {
+                  "gapMin": 30,
+                  "travelS": 3895,
+                  "bufferMin": 10,
+                  "estimated": true
+                }
+              }
+            ],
+            "warnings": [
+              {
+                "rule": "forecast_not_available",
+                "message": "Day 2 (2027-03-30) has outdoor items but no forecast yet: the forecast only reaches 2027-01-03.",
+                "dayNo": 2,
+                "itemIds": [
+                  "01a28d48-e767-77f4-9a90-d73e90d32cff"
+                ],
+                "details": {
+                  "date": "2027-03-30",
+                  "reason": "beyond_horizon"
+                }
+              },
+              {
+                "rule": "forecast_not_available",
+                "message": "Day 3 (2027-03-31) has outdoor items but no forecast yet: the forecast only reaches 2027-01-03.",
+                "dayNo": 3,
+                "itemIds": [
+                  "01a28d48-e767-77f4-9a90-d99b18d31014"
+                ],
+                "details": {
+                  "date": "2027-03-31",
+                  "reason": "beyond_horizon"
+                }
+              },
+              {
+                "rule": "unknown_cost",
+                "message": "4 items have no cost yet, so the total per person is a lower bound.",
+                "itemIds": [
+                  "01a28d48-e767-77f4-9a90-cca24a1b7413",
+                  "01a28d48-e767-77f4-9a90-d2280af114b4",
+                  "01a28d48-e767-77f4-9a90-d73e90d32cff",
+                  "01a28d48-e767-77f4-9a90-d99b18d31014"
+                ]
+              },
+              {
+                "rule": "estimated_travel_time",
+                "message": "1 travel time is a straight-line estimate, because the routing service was unavailable.",
+                "itemIds": [
+                  "01a28d48-e767-77f4-9a90-d2280af114b4"
+                ]
+              }
+            ],
+            "totals": {
+              "currency": "JPY",
+              "tripDays": 3,
+              "categoriesPerPerson": "46500.00",
+              "knownItemCostsPerPerson": "0.00",
+              "totalPerPerson": "46500.00",
+              "isLowerBound": true,
+              "lowestMemberBudget": "70000.00",
+              "withinBudget": true
+            },
+            "validatedAt": "2026-12-19T07:51:35.032Z"
+          },
+          "status": "plan_saved"
+        },
+        "lookupRequests": {
+          "api.open-meteo.com": 1,
+          "nominatim.openstreetmap.org": 5
+        },
+        "mapWaitMs": 55696
+      }
+    }
+  ]
+}

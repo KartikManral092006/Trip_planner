@@ -1,0 +1,642 @@
+{
+  "generatedAt": "2026-12-19T08:02:44.509Z",
+  "model": "openai/gpt-oss-120b",
+  "orderSeed": 20261216,
+  "scenarios": {
+    "total": 30,
+    "impossible": 3
+  },
+  "states": {
+    "agent": {
+      "done": 4,
+      "retry": 0,
+      "needs_score": 0,
+      "not_started": 26
+    },
+    "baseline": {
+      "done": 4,
+      "retry": 0,
+      "needs_score": 0,
+      "not_started": 26
+    }
+  },
+  "notCounted": {
+    "agent": {},
+    "baseline": {}
+  },
+  "days": [
+    "2026-12-16",
+    "2026-12-18",
+    "2026-12-19"
+  ],
+  "mapWaitMs": {
+    "n": 4,
+    "missing": 0,
+    "median": 0,
+    "p95": 7338.0499999999965,
+    "max": 8633
+  },
+  "travelEstimates": {
+    "agent": {
+      "plans": 4,
+      "withEstimate": 3
+    },
+    "baseline": {
+      "plans": 4,
+      "withEstimate": 3
+    }
+  },
+  "baselineModels": [
+    "openai/gpt-oss-120b"
+  ],
+  "unknownResults": [],
+  "human": {
+    "ratings": null,
+    "placeChecks": null
+  },
+  "metrics": {
+    "bootstrap": {
+      "resamples": 10000,
+      "seed": 20261215,
+      "level": 0.95
+    },
+    "scenarios": {
+      "agent": 4,
+      "baseline": 4,
+      "both": 4,
+      "impossible": 0
+    },
+    "validPlan": {
+      "strict": {
+        "agent": {
+          "n": 4,
+          "count": 4,
+          "value": 1,
+          "bootstrap": [
+            1,
+            1
+          ],
+          "wilson": [
+            0.5101091635454027,
+            1
+          ],
+          "allSame": true
+        },
+        "baseline": {
+          "n": 4,
+          "count": 0,
+          "value": 0,
+          "bootstrap": [
+            0,
+            0
+          ],
+          "wilson": [
+            0,
+            0.4898908364545973
+          ],
+          "allSame": true
+        },
+        "difference": {
+          "n": 4,
+          "value": 1,
+          "bootstrap": [
+            1,
+            1
+          ],
+          "allSame": true
+        }
+      },
+      "validatorOnly": {
+        "agent": {
+          "n": 4,
+          "count": 4,
+          "value": 1,
+          "bootstrap": [
+            1,
+            1
+          ],
+          "wilson": [
+            0.5101091635454027,
+            1
+          ],
+          "allSame": true
+        },
+        "baseline": {
+          "n": 4,
+          "count": 1,
+          "value": 0.25,
+          "bootstrap": [
+            0,
+            0.75
+          ],
+          "wilson": [
+            0.04558726080970055,
+            0.6993581574175981
+          ],
+          "allSame": false
+        },
+        "difference": {
+          "n": 4,
+          "value": 0.75,
+          "bootstrap": [
+            0.25,
+            1
+          ],
+          "allSame": false
+        }
+      }
+    },
+    "errorBreakdown": {
+      "agent": [
+        {
+          "rule": "place_too_far",
+          "plans": 0,
+          "share": 0,
+          "errors": 0
+        },
+        {
+          "rule": "ends_before_start",
+          "plans": 0,
+          "share": 0,
+          "errors": 0
+        },
+        {
+          "rule": "time_overlap",
+          "plans": 0,
+          "share": 0,
+          "errors": 0
+        },
+        {
+          "rule": "day_outside_trip",
+          "plans": 0,
+          "share": 0,
+          "errors": 0
+        },
+        {
+          "rule": "not_enough_travel_time",
+          "plans": 0,
+          "share": 0,
+          "errors": 0
+        },
+        {
+          "rule": "day_too_long",
+          "plans": 0,
+          "share": 0,
+          "errors": 0
+        },
+        {
+          "rule": "over_budget",
+          "plans": 0,
+          "share": 0,
+          "errors": 0
+        },
+        {
+          "rule": "duplicate_place",
+          "plans": 0,
+          "share": 0,
+          "errors": 0
+        }
+      ],
+      "baseline": [
+        {
+          "rule": "not_enough_travel_time",
+          "plans": 3,
+          "share": 0.75,
+          "errors": 9
+        },
+        {
+          "rule": "place_too_far",
+          "plans": 0,
+          "share": 0,
+          "errors": 0
+        },
+        {
+          "rule": "ends_before_start",
+          "plans": 0,
+          "share": 0,
+          "errors": 0
+        },
+        {
+          "rule": "time_overlap",
+          "plans": 0,
+          "share": 0,
+          "errors": 0
+        },
+        {
+          "rule": "day_outside_trip",
+          "plans": 0,
+          "share": 0,
+          "errors": 0
+        },
+        {
+          "rule": "day_too_long",
+          "plans": 0,
+          "share": 0,
+          "errors": 0
+        },
+        {
+          "rule": "over_budget",
+          "plans": 0,
+          "share": 0,
+          "errors": 0
+        },
+        {
+          "rule": "duplicate_place",
+          "plans": 0,
+          "share": 0,
+          "errors": 0
+        }
+      ]
+    },
+    "cannotBeDone": {
+      "saidSo": {
+        "agent": {
+          "n": 0,
+          "count": 0,
+          "value": null,
+          "bootstrap": null,
+          "wilson": null,
+          "allSame": false
+        },
+        "baseline": {
+          "n": 0,
+          "count": 0,
+          "value": null,
+          "bootstrap": null,
+          "wilson": null,
+          "allSame": false
+        },
+        "difference": {
+          "n": 0,
+          "value": null,
+          "bootstrap": null,
+          "allSame": false
+        }
+      },
+      "falseAlarm": {
+        "agent": {
+          "n": 4,
+          "count": 0,
+          "value": 0,
+          "bootstrap": [
+            0,
+            0
+          ],
+          "wilson": [
+            0,
+            0.4898908364545973
+          ],
+          "allSame": true
+        },
+        "baseline": {
+          "n": 4,
+          "count": 0,
+          "value": 0,
+          "bootstrap": [
+            0,
+            0
+          ],
+          "wilson": [
+            0,
+            0.4898908364545973
+          ],
+          "allSame": true
+        },
+        "difference": {
+          "n": 4,
+          "value": 0,
+          "bootstrap": [
+            0,
+            0
+          ],
+          "allSame": true
+        }
+      }
+    },
+    "unverifiablePlaces": {
+      "agent": {
+        "byConstruction": 0,
+        "placesNamed": 22
+      },
+      "baseline": {
+        "plans": 4,
+        "places": 31,
+        "count": 10,
+        "value": 0.3225806451612903,
+        "bootstrap": [
+          0.08333333333333333,
+          0.6
+        ],
+        "allSame": false
+      }
+    },
+    "runHealth": {
+      "agent": [
+        {
+          "ending": "finished",
+          "rate": {
+            "n": 4,
+            "count": 3,
+            "value": 0.75,
+            "bootstrap": [
+              0.25,
+              1
+            ],
+            "wilson": [
+              0.30064184258240184,
+              0.9544127391902995
+            ],
+            "allSame": false
+          }
+        },
+        {
+          "ending": "replied",
+          "rate": {
+            "n": 4,
+            "count": 0,
+            "value": 0,
+            "bootstrap": [
+              0,
+              0
+            ],
+            "wilson": [
+              0,
+              0.4898908364545973
+            ],
+            "allSame": true
+          }
+        },
+        {
+          "ending": "step_limit",
+          "rate": {
+            "n": 4,
+            "count": 1,
+            "value": 0.25,
+            "bootstrap": [
+              0,
+              0.75
+            ],
+            "wilson": [
+              0.04558726080970055,
+              0.6993581574175981
+            ],
+            "allSame": false
+          }
+        },
+        {
+          "ending": "time_limit",
+          "rate": {
+            "n": 4,
+            "count": 0,
+            "value": 0,
+            "bootstrap": [
+              0,
+              0
+            ],
+            "wilson": [
+              0,
+              0.4898908364545973
+            ],
+            "allSame": true
+          }
+        },
+        {
+          "ending": "token_limit",
+          "rate": {
+            "n": 4,
+            "count": 0,
+            "value": 0,
+            "bootstrap": [
+              0,
+              0
+            ],
+            "wilson": [
+              0,
+              0.4898908364545973
+            ],
+            "allSame": true
+          }
+        },
+        {
+          "ending": "user_stop",
+          "rate": {
+            "n": 4,
+            "count": 0,
+            "value": 0,
+            "bootstrap": [
+              0,
+              0
+            ],
+            "wilson": [
+              0,
+              0.4898908364545973
+            ],
+            "allSame": true
+          }
+        },
+        {
+          "ending": "llm_error",
+          "rate": {
+            "n": 4,
+            "count": 0,
+            "value": 0,
+            "bootstrap": [
+              0,
+              0
+            ],
+            "wilson": [
+              0,
+              0.4898908364545973
+            ],
+            "allSame": true
+          }
+        },
+        {
+          "ending": "internal_error",
+          "rate": {
+            "n": 4,
+            "count": 0,
+            "value": 0,
+            "bootstrap": [
+              0,
+              0
+            ],
+            "wilson": [
+              0,
+              0.4898908364545973
+            ],
+            "allSame": true
+          }
+        },
+        {
+          "ending": "server_shutdown",
+          "rate": {
+            "n": 4,
+            "count": 0,
+            "value": 0,
+            "bootstrap": [
+              0,
+              0
+            ],
+            "wilson": [
+              0,
+              0.4898908364545973
+            ],
+            "allSame": true
+          }
+        },
+        {
+          "ending": "server_restart",
+          "rate": {
+            "n": 4,
+            "count": 0,
+            "value": 0,
+            "bootstrap": [
+              0,
+              0
+            ],
+            "wilson": [
+              0,
+              0.4898908364545973
+            ],
+            "allSame": true
+          }
+        }
+      ],
+      "baseline": [
+        {
+          "ending": "answered",
+          "rate": {
+            "n": 4,
+            "count": 4,
+            "value": 1,
+            "bootstrap": [
+              1,
+              1
+            ],
+            "wilson": [
+              0.5101091635454027,
+              1
+            ],
+            "allSame": true
+          }
+        },
+        {
+          "ending": "unusable_answer",
+          "rate": {
+            "n": 4,
+            "count": 0,
+            "value": 0,
+            "bootstrap": [
+              0,
+              0
+            ],
+            "wilson": [
+              0,
+              0.4898908364545973
+            ],
+            "allSame": true
+          }
+        },
+        {
+          "ending": "cut_off",
+          "rate": {
+            "n": 4,
+            "count": 0,
+            "value": 0,
+            "bootstrap": [
+              0,
+              0
+            ],
+            "wilson": [
+              0,
+              0.4898908364545973
+            ],
+            "allSame": true
+          }
+        },
+        {
+          "ending": "model_failed",
+          "rate": {
+            "n": 4,
+            "count": 0,
+            "value": 0,
+            "bootstrap": [
+              0,
+              0
+            ],
+            "wilson": [
+              0,
+              0.4898908364545973
+            ],
+            "allSame": true
+          }
+        }
+      ]
+    },
+    "cost": {
+      "agent": {
+        "steps": {
+          "n": 4,
+          "missing": 0,
+          "median": 12,
+          "p95": 14.7,
+          "max": 15
+        },
+        "wallMs": {
+          "n": 4,
+          "missing": 0,
+          "median": 303225.5,
+          "p95": 559117.3499999999,
+          "max": 599352
+        },
+        "tokens": {
+          "n": 4,
+          "missing": 0,
+          "median": 44750,
+          "p95": 61598.74999999999,
+          "max": 64361
+        },
+        "externalCalls": {
+          "n": 4,
+          "missing": 0,
+          "median": 15.5,
+          "p95": 17,
+          "max": 17
+        }
+      },
+      "baseline": {
+        "steps": {
+          "n": 4,
+          "missing": 0,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        },
+        "wallMs": {
+          "n": 4,
+          "missing": 0,
+          "median": 8245,
+          "p95": 42078.59999999999,
+          "max": 47454
+        },
+        "tokens": {
+          "n": 4,
+          "missing": 0,
+          "median": 3423.5,
+          "p95": 3752.95,
+          "max": 3772
+        },
+        "externalCalls": {
+          "n": 4,
+          "missing": 0,
+          "median": 1,
+          "p95": 1,
+          "max": 1
+        }
+      }
+    },
+    "ratings": null,
+    "placeChecks": null
+  }
+}
