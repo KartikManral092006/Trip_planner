@@ -18,3 +18,7 @@ server/scripts/spike/cache/
 # OS and editor noise
 .DS_Store
 *.log
+
+# Local notes, not part of the project
+CLAUDE.md
+docs/LEARNING_NOTES.md
