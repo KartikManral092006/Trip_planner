@@ -22,6 +22,9 @@ const sharedFields = {
   CONTACT_EMAIL: z.email(),
 };
 
+// Where Vite's dev server runs (web/vite.config.ts); the default outside production.
+const DEV_SERVER_ORIGIN = 'http://localhost:5173';
+
 const envSchema = z
   .object({
     ...sharedFields,
@@ -29,16 +32,17 @@ const envSchema = z
     // HS256 needs a key at least as long as its 256-bit output (RFC 7518, section 3.2).
     JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
     // The origin browsers see the app on. State-changing requests from any other origin
-    // are refused (CSRF protection), and invite links are built from it.
+    // are refused (CSRF protection), and invite links are built from it. Defaults to the
+    // Vite dev server outside production; required in production (below).
     APP_ORIGIN: z
       .url({ protocol: /^https?$/ })
-      .default('http://localhost:5173')
-      .transform((value) => new URL(value).origin),
+      .transform((value) => new URL(value).origin)
+      .optional(),
     // Number of reverse proxies in front of the app (0 locally). Needed so rate limits
     // see the client's IP address rather than the proxy's.
     TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
-    // Required in production (below). Elsewhere it may be left out: travel times are then
-    // straight-line estimates, and tests never call the service anyway.
+    // May be left out, in production too (D93): travel times are then straight-line
+    // estimates, flagged on every leg. Tests never call the service anyway.
     ORS_API_KEY: optionalNonEmpty,
     // The planning assistant's language model (Groq). Without both, the assistant is off
     // and starting a run answers 503; required in production (below).
@@ -48,14 +52,16 @@ const envSchema = z
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV !== 'production') return;
-    // A deployed app must not quietly fall back to estimates for every travel time, or
-    // run without its assistant.
-    for (const key of ['ORS_API_KEY', 'GROQ_API_KEY', 'LLM_MODEL'] as const) {
+    // A deployed app must not run without its assistant, or with the dev server's origin:
+    // that would refuse every change and put localhost in invite links. A missing
+    // openrouteservice key is allowed (D93).
+    for (const key of ['APP_ORIGIN', 'GROQ_API_KEY', 'LLM_MODEL'] as const) {
       if (env[key] === undefined) {
         ctx.addIssue({ code: 'custom', path: [key], message: 'is required in production' });
       }
     }
-  });
+  })
+  .transform((env) => ({ ...env, APP_ORIGIN: env.APP_ORIGIN ?? DEV_SERVER_ORIGIN }));
 
 export type Config = z.infer<typeof envSchema>;
 

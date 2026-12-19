@@ -69,32 +69,50 @@ describe('loadConfig', () => {
   });
 });
 
-describe('ORS_API_KEY', () => {
-  it('may be left out outside production (travel times are then estimates)', () => {
-    expect(loadConfig({ ...validEnv, NODE_ENV: 'development' }).ORS_API_KEY).toBeUndefined();
-  });
-
-  it('is required in production, naming the variable but not any value', () => {
-    expect(() => loadConfig({ ...validEnv, NODE_ENV: 'production' })).toThrow(
-      /ORS_API_KEY: is required in production/,
-    );
-    expect(() => loadConfig({ ...validEnv, NODE_ENV: 'production', ORS_API_KEY: '' })).toThrow(
-      ConfigError,
-    );
-  });
-
-  it('is accepted in production when set', () => {
-    const config = loadConfig({ ...validEnv, ...productionKeys, NODE_ENV: 'production' });
-    expect(config.ORS_API_KEY).toBe('test-key');
-  });
-});
-
-// Every key production requires, with placeholder values.
+// Every key production requires beyond validEnv, with placeholder values.
 const productionKeys = {
-  ORS_API_KEY: 'test-key',
+  APP_ORIGIN: 'https://tripwise.example',
   GROQ_API_KEY: 'test-groq-key',
   LLM_MODEL: 'openai/gpt-oss-120b',
 };
+
+describe('ORS_API_KEY', () => {
+  it('may be left out, in production too (travel times are then estimates, D93)', () => {
+    expect(loadConfig({ ...validEnv, NODE_ENV: 'development' }).ORS_API_KEY).toBeUndefined();
+    const production = { ...validEnv, ...productionKeys, NODE_ENV: 'production' };
+    expect(loadConfig(production).ORS_API_KEY).toBeUndefined();
+    expect(loadConfig({ ...production, ORS_API_KEY: '' }).ORS_API_KEY).toBeUndefined();
+  });
+
+  it('is accepted in production when set', () => {
+    const env = { ...validEnv, ...productionKeys, NODE_ENV: 'production', ORS_API_KEY: 'k' };
+    expect(loadConfig(env).ORS_API_KEY).toBe('k');
+  });
+});
+
+describe('APP_ORIGIN', () => {
+  it("defaults to Vite's dev server outside production", () => {
+    expect(loadConfig({ ...validEnv, NODE_ENV: 'development' }).APP_ORIGIN).toBe(
+      'http://localhost:5173',
+    );
+  });
+
+  it('is required in production, so the deployed app never uses the default', () => {
+    const env: Record<string, string> = { ...validEnv, ...productionKeys, NODE_ENV: 'production' };
+    delete env.APP_ORIGIN;
+    expect(() => loadConfig(env)).toThrow(/APP_ORIGIN: is required in production/);
+  });
+
+  it('is reduced to an origin in production too', () => {
+    const env = {
+      ...validEnv,
+      ...productionKeys,
+      NODE_ENV: 'production',
+      APP_ORIGIN: 'https://tripwise.onrender.com/',
+    };
+    expect(loadConfig(env).APP_ORIGIN).toBe('https://tripwise.onrender.com');
+  });
+});
 
 describe('GROQ_API_KEY and LLM_MODEL', () => {
   it('may be left out outside production (the assistant is then off)', () => {
