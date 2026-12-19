@@ -8,6 +8,7 @@ import type { Config } from './config.ts';
 import type { PrismaClient } from './db.ts';
 import { createEventBus } from './events/bus.ts';
 import { errorHandler, notFoundHandler, redactPath } from './http/errorHandler.ts';
+import { webAppRoutes } from './http/webApp.ts';
 import type { Logger } from './lib/logger.ts';
 import { authenticate, requireAuth } from './middleware/auth.ts';
 import { csrfProtection } from './middleware/csrf.ts';
@@ -50,6 +51,11 @@ export interface AppDeps {
   services?: Services;
   /** Time between event-stream heartbeats, in ms (tests shorten it). */
   heartbeatMs?: number;
+  /**
+   * The built web app's folder, served from the same origin (D5, D95). Left out in
+   * development, where Vite's dev server serves the app.
+   */
+  webDist?: string;
 }
 
 /**
@@ -176,6 +182,7 @@ export function createApp(deps: AppDeps): Express {
   );
 
   app.use('/api', api);
+  if (deps.webDist !== undefined) app.use(webAppRoutes(deps.webDist));
   app.use(notFoundHandler);
   app.use(errorHandler(logger));
   return app;

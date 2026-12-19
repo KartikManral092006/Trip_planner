@@ -69,6 +69,8 @@ export interface BuildOptions extends TestProviders {
   heartbeatMs?: number;
   /** Where log lines go (tests/helpers/logs.ts records them); silent by default. */
   logger?: Logger;
+  /** A built web app's folder to serve, as in production (D95); none by default. */
+  webDist?: string;
 }
 
 /** The app and its services, for tests that also drive the agent runner or event bus. */
@@ -105,6 +107,7 @@ export function buildAppWithServices(options: BuildOptions = {}): {
     rateLimits: { ...RELAXED_LIMITS, ...options.rateLimits },
     services,
     ...(options.heartbeatMs === undefined ? {} : { heartbeatMs: options.heartbeatMs }),
+    ...(options.webDist === undefined ? {} : { webDist: options.webDist }),
   });
   return { app, services };
 }
