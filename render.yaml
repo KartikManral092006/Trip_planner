@@ -1,0 +1,51 @@
+# Render Blueprint (Phase 8, D94): one free web service serves the API and the built web
+# app from one origin (D5). Field names follow https://render.com/docs/blueprint-spec,
+# read 2026-12-19. No secret is written here: `sync: false` makes Render ask for each
+# value in its Dashboard when the Blueprint is created.
+services:
+  - type: web
+    name: tripwise
+    runtime: node
+    # Leaving `plan` out picks a paid instance, so it is set.
+    plan: free
+    # Cannot be changed later. The Neon database is in Singapore too (aws-ap-southeast-1).
+    region: singapore
+    branch: main
+    # Deploy a commit only after GitHub's checks (.github/workflows/ci.yml) pass.
+    autoDeployTrigger: checksPass
+    # Node's version comes from .nvmrc. Development dependencies are installed on purpose:
+    # the build needs TypeScript and Vite, and the start command needs the Prisma CLI.
+    buildCommand: npm ci --include=dev && npm run -w server db:generate && npm run -w web build
+    # Render runs pre-deploy commands on paid instances only, so migrations run at each
+    # start, before the server. `exec` makes Node the process Render signals on a deploy,
+    # so it shuts down cleanly (src/main.ts).
+    startCommand: npm run -w server db:deploy && exec node server/src/index.ts
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_NAME
+        value: Tripwise
+      - key: LLM_MODEL
+        value: openai/gpt-oss-120b
+      # Render's load balancer is the one proxy in front of the app (checked after the
+      # first deploy, D94).
+      - key: TRUST_PROXY
+        value: '1'
+      # Render generates a random 256-bit value, base64-encoded.
+      - key: JWT_SECRET
+        generateValue: true
+      # The address the app is served on, such as https://tripwise.onrender.com.
+      - key: APP_ORIGIN
+        sync: false
+      # Neon's DIRECT connection string (no "-pooler" in the host), as Neon gives it.
+      # The alert listener's LISTEN and the migrations need a direct connection (D94).
+      - key: DATABASE_URL
+        sync: false
+      # Sent in the User-Agent to the data services (Nominatim policy).
+      - key: CONTACT_EMAIL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      # ORS_API_KEY is left out while openrouteservice refuses the key (D93). Add it in the
+      # Dashboard once the key works; travel times are estimates until then.
