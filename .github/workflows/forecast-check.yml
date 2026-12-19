@@ -41,8 +41,10 @@ jobs:
       - run: npm ci
       # The Prisma client is generated code (gitignored).
       - run: npm run -w server db:generate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
-      # The secrets are given to this step only, not to installing packages.
+      # Secrets go only to the steps that need them, never to installing packages.
       - name: Check forecasts
         run: npm run -w server job:forecast
         env:
